@@ -1,0 +1,47 @@
+[
+  {
+    "label": "Icebreakers",
+    "topics": [
+      "What's a small thing that made your week better?",
+      "If you could instantly master one skill, what would it be and why?",
+      "What's the best meal you've ever had, and where was it?",
+      "Which fictional world would you most like to live in for a year?",
+      "What's a hobby you picked up and then dropped? Would you go back to it?",
+      "What did you want to be when you were ten years old?",
+      "What's the most useful thing you own that cost less than $20?",
+      "If you had a free Saturday with no obligations, how would you spend it?",
+      "What's a song you never skip?",
+      "What's a place you've visited that surprised you?"
+    ]
+  },
+  {
+    "label": "Deep talk",
+    "topics": [
+      "What's a belief you held strongly five years ago that you've since changed your mind about?",
+      "What does a good friendship need that people rarely talk about?",
+      "Is it better to be a generalist or a specialist? Why?",
+      "What's a piece of advice you were given that turned out to be wrong?",
+      "What would you do differently if nobody would ever find out about it?",
+      "What's something you're proud of that nobody ever asks you about?",
+      "If you could ask your future self one question, what would it be?",
+      "What's the hardest lesson you've learned from a failure?",
+      "Which habit has changed your life the most?",
+      "When do you feel most like yourself?"
+    ]
+  },
+  {
+    "label": "Would you rather",
+    "topics": [
+      "Would you rather be able to talk to animals or speak every human language?",
+      "Would you rather know how you'll die, or when?",
+      "Would you rather live without music or without movies?",
+      "Would you rather have more time or more money?",
+      "Would you rather explore the deep ocean or outer space?",
+      "Would you rather always be ten minutes early or twenty minutes late?",
+      "Would you rather relive one day of your past or see one day of your future?",
+      "Would you rather never use social media again or never watch another video online?",
+      "Would you rather be famous now and forgotten later, or unknown now and remembered for centuries?",
+      "Would you rather have a rewind button or a pause button for your life?"
+    ]
+  }
+]
