@@ -94,7 +94,7 @@ def create_app(
 
     @app.get("/channels", tags=["channels"], responses=_REFUSALS)
     async def list_channels(user_id: CurrentUser) -> list[Channel]:
-        """The conversation (voice) channels you can see, and so submit topics to."""
+        """The conversation (voice) channels you can see, and their subjects: you can submit topics there."""
         channels = await use_cases.list_conversation_channels.execute(ListConversationChannelsRequest(user_id=user_id))
         return [Channel.of(channel) for channel in channels]
 
@@ -105,7 +105,7 @@ def create_app(
         responses={**_REFUSALS, status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": Problem}},
     )
     async def submit_topic(body: SubmitTopicBody, user_id: CurrentUser) -> SubmittedTopic:
-        """Submit a topic for a conversation channel. It can be sparked once an admin approves it."""
+        """Submit a topic for a conversation channel's subject. It can be sparked once an admin approves it."""
         topic_id = await use_cases.submit_topic.execute(
             SubmitTopicRequest(actor_id=user_id, channel_id=body.channel_id, text=body.text)
         )
@@ -125,7 +125,7 @@ def create_app(
             TopicStatus | None, Query(alias="status", description="Only topics with this status.")
         ] = None,
     ) -> list[Topic]:
-        """A channel's topics, oldest first: for example `?status=pending` for those to review."""
+        """The topics of the channel's subject in its server, oldest first: `?status=pending` for those to review."""
         topics = await use_cases.list_channel_topics.execute(
             ListChannelTopicsRequest(actor_id=user_id, channel_id=channel_id, status=topic_status)
         )

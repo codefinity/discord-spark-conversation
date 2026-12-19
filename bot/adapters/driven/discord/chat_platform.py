@@ -38,14 +38,14 @@ class DiscordChatPlatform(ChatPlatform):
             everyone_can_view=channel.permissions_for(channel.guild.default_role).view_channel,
         )
 
-    async def member_access(self, *, guild_id: int, channel_id: int, user_id: int) -> MemberAccess:
+    async def member_access(self, *, guild_id: int, channel_id: int | None, user_id: int) -> MemberAccess:
         guild = self._client.get_guild(guild_id)
         if guild is None:
             return NO_ACCESS
         member = await _get_member(guild, user_id)
         if member is None:
             return NO_ACCESS
-        channel = guild.get_channel(channel_id)
+        channel = guild.get_channel(channel_id) if channel_id is not None else None
         return MemberAccess(
             can_view_channel=kind_of(channel) is not None and channel.permissions_for(member).view_channel,
             # guild_permissions grants everything to the owner and to Administrators.

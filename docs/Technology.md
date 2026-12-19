@@ -25,7 +25,7 @@ Discord embeds, buttons, slash commands (/sparkconversation, /addtopic), a pop-u
 SQLite, in write-ahead-logging mode. The write side (SQLAlchemy) owns the schema; the read side reads it with plain SQL. It can be replaced with Postgres later without changing the core (see Architecture.md).
 
 ## Configuration
-A .env file holding the bot token, the IDs of the conversation voice channels and the admin channels, and optionally the database path and the API's address and port. `.env.example` lists the settings. The dev profile reads `.env.dev` instead (see Develop.md).
+A .env file holding the bot token, the subjects with their conversation voice channels' IDs, the admin channels' IDs, and optionally the database path and the API's address and port. `.env.example` lists the settings. The dev profile reads `.env.dev` instead (see Develop.md).
 
 ## Deployment
 Ubuntu 20.04.6 LTS server. Its system Python is 3.8, so Python 3.14 is installed through uv (`uv python install`), not apt. The API sits behind nginx with HTTPS.

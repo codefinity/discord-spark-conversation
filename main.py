@@ -32,6 +32,7 @@ from bot.adapters.driving.api.use_cases import ApiUseCases
 from bot.adapters.driving.discord.client import SparkClient
 from bot.adapters.driving.discord.ui.review import PostReviewCards
 from bot.adapters.driving.discord.use_cases import DiscordUseCases
+from bot.core.domain.subject import Subjects
 from bot.core.ports.driven.chat_platform import ChatPlatform
 from bot.core.ports.driven.topic_reactions import TopicReactions
 from bot.core.ports.driven.topic_reader import TopicReader
@@ -54,12 +55,13 @@ DEFAULT_API_HOST = "127.0.0.1"
 DEFAULT_API_PORT = 8000
 PROJECT_DIR = Path(__file__).resolve().parent
 PROFILE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+SUBJECTS_EXAMPLE = "SUBJECTS=Psychology: 111111111111111111, 222222222222222222; Philosophy: 333333333333333333"
 
 
 @dataclass(frozen=True)
 class Settings:
     token: str
-    conversation_channel_ids: frozenset[int]
+    subjects: Subjects
     admin_channel_ids: frozenset[int]
     database_path: Path
     api_host: str
@@ -75,6 +77,29 @@ def parse_channel_ids(raw: str) -> frozenset[int]:
     if not entries or not all(entry.isdecimal() for entry in entries):
         raise ValueError(f"not a list of channel IDs: {raw!r}")
     return frozenset(int(entry) for entry in entries)
+
+
+def parse_subjects(raw: str) -> Subjects:
+    """Parse SUBJECTS, or raise ValueError with what is wrong.
+
+    Each subject is its name, a colon, and its voice channels' IDs separated by
+    commas. Subjects are separated by semicolons or line breaks.
+    """
+    entries = [entry.strip() for entry in re.split(r"[;\n]", raw) if entry.strip()]
+    if not entries:
+        raise ValueError("It lists no subjects.")
+    subjects = []
+    for entry in entries:
+        name, colon, channel_ids = entry.partition(":")
+        if not colon:
+            raise ValueError(f"{entry!r} has no colon between the subject's name and its channels.")
+        try:
+            subjects.append((name, parse_channel_ids(channel_ids)))
+        except ValueError:
+            raise ValueError(
+                f"The channels of {name.strip()!r} must be numeric IDs separated by commas, not {channel_ids.strip()!r}."
+            ) from None
+    return Subjects(subjects)
 
 
 def parse_port(raw: str) -> int:
@@ -149,12 +174,19 @@ def load_settings(
     if not token:
         raise SystemExit(f"DISCORD_TOKEN is not set. Add the bot's token to the {name} file.")
 
-    try:
-        conversation_channel_ids = parse_channel_ids(values.get("CONVERSATION_CHANNEL_IDS", ""))
-    except ValueError:
+    raw_subjects = values.get("SUBJECTS", "")
+    if not raw_subjects.strip() and values.get("CONVERSATION_CHANNEL_IDS", "").strip():
         raise SystemExit(
-            "CONVERSATION_CHANNEL_IDS must list the numeric IDs of the conversation voice channels, "
-            "separated by commas."
+            f"CONVERSATION_CHANNEL_IDS is replaced by SUBJECTS, which gives each voice channel a subject. "
+            f"Move the channels to SUBJECTS in {name}, such as: {SUBJECTS_EXAMPLE}"
+        )
+    try:
+        subjects = parse_subjects(raw_subjects)
+    except ValueError as error:
+        raise SystemExit(
+            f"SUBJECTS must list each subject with its conversation voice channels. {error} Write each "
+            f"subject's name, a colon and its channels' IDs separated by commas, with a semicolon between "
+            f"subjects, such as: {SUBJECTS_EXAMPLE}"
         ) from None
 
     admin_ids = values.get("ADMIN_CHANNEL_IDS", "")
@@ -165,9 +197,9 @@ def load_settings(
             "ADMIN_CHANNEL_IDS must list the numeric IDs of the admin text channels, one per server, "
             "separated by commas, or be empty."
         ) from None
-    if both := conversation_channel_ids & admin_channel_ids:
+    if both := subjects.channel_ids & admin_channel_ids:
         raise SystemExit(
-            f"Channel {min(both)} is in both CONVERSATION_CHANNEL_IDS and ADMIN_CHANNEL_IDS. The admin "
+            f"Channel {min(both)} is in both SUBJECTS and ADMIN_CHANNEL_IDS. The admin "
             "channel must be a private text channel that only admins can see."
         )
 
@@ -182,7 +214,7 @@ def load_settings(
 
     return Settings(
         token=token,
-        conversation_channel_ids=conversation_channel_ids,
+        subjects=subjects,
         admin_channel_ids=admin_channel_ids,
         database_path=database_path,
         api_host=values.get("API_HOST", "").strip() or DEFAULT_API_HOST,
@@ -197,7 +229,7 @@ def build_use_cases(
     sparks: TopicSparks,
     reactions: TopicReactions,
     reader: TopicReader,
-    conversation_channel_ids: frozenset[int],
+    subjects: Subjects,
     admin_channel_ids: frozenset[int],
     client: SparkClient | None = None,
 ) -> tuple[DiscordUseCases, ApiUseCases]:
@@ -206,33 +238,24 @@ def build_use_cases(
     With the Discord client, every submitted topic, from /addtopic or from the
     API, also gets a review card in its server's admin channel. Tests leave it out.
     """
-    submit_topic: SubmitTopicUseCase = SubmitTopic(
-        platform=platform, topics=topics, conversation_channel_ids=conversation_channel_ids
-    )
+    submit_topic: SubmitTopicUseCase = SubmitTopic(platform=platform, topics=topics, subjects=subjects)
     if client is not None:
         submit_topic = PostReviewCards(submit_topic, client)
     review_topic = ReviewTopic(platform=platform, topics=topics, admin_channel_ids=admin_channel_ids)
     discord_use_cases = DiscordUseCases(
-        spark_conversation=SparkConversation(
-            platform=platform, topics=topics, sparks=sparks, conversation_channel_ids=conversation_channel_ids
-        ),
-        react_to_topic=ReactToTopic(platform=platform, topics=topics, reactions=reactions),
+        spark_conversation=SparkConversation(platform=platform, topics=topics, sparks=sparks, subjects=subjects),
+        react_to_topic=ReactToTopic(platform=platform, topics=topics, reactions=reactions, subjects=subjects),
         submit_topic=submit_topic,
         review_topic=review_topic,
-        get_topic_card=GetTopicCard(platform=platform, reader=reader),
+        get_topic_card=GetTopicCard(platform=platform, reader=reader, subjects=subjects),
         get_review_card=GetReviewCard(platform=platform, reader=reader, admin_channel_ids=admin_channel_ids),
     )
     api_use_cases = ApiUseCases(
         submit_topic=submit_topic,
         review_topic=review_topic,
-        list_conversation_channels=ListConversationChannels(
-            platform=platform, conversation_channel_ids=conversation_channel_ids
-        ),
+        list_conversation_channels=ListConversationChannels(platform=platform, subjects=subjects),
         list_channel_topics=ListChannelTopics(
-            platform=platform,
-            reader=reader,
-            conversation_channel_ids=conversation_channel_ids,
-            admin_channel_ids=admin_channel_ids,
+            platform=platform, reader=reader, subjects=subjects, admin_channel_ids=admin_channel_ids
         ),
         list_my_topics=ListMyTopics(reader=reader),
     )
@@ -247,17 +270,14 @@ async def run(settings: Settings) -> None:
         reader = await SqliteTopicReader.open(settings.database_path)
         cleanup.push_async_callback(reader.close)
 
-        client = SparkClient(
-            conversation_channel_ids=settings.conversation_channel_ids,
-            admin_channel_ids=settings.admin_channel_ids,
-        )
+        client = SparkClient(subjects=settings.subjects, admin_channel_ids=settings.admin_channel_ids)
         discord_use_cases, api_use_cases = build_use_cases(
             platform=DiscordChatPlatform(client),
             topics=SqlAlchemyTopicRepository(database.sessions),
             sparks=SqlAlchemyTopicSparks(database.sessions),
             reactions=SqlAlchemyTopicReactions(database.sessions),
             reader=reader,
-            conversation_channel_ids=settings.conversation_channel_ids,
+            subjects=settings.subjects,
             admin_channel_ids=settings.admin_channel_ids,
             client=client,
         )

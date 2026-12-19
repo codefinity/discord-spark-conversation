@@ -23,14 +23,8 @@ class ReviewTopic(ReviewTopicUseCase):
         topic = await self._topics.get(request.topic_id)
         if topic is None:
             raise TopicNotFound
-        # The topic's own server decides, even if its channel has since gone.
-        await require_admin(
-            self._platform,
-            self._admin_channel_ids,
-            guild_id=topic.guild_id,
-            channel_id=topic.channel_id,
-            user_id=request.actor_id,
-        )
+        # The topic's own server decides, whatever its subject's channels are now.
+        await require_admin(self._platform, self._admin_channel_ids, guild_id=topic.guild_id, user_id=request.actor_id)
         reviewed = topic.review(request.verdict, request.actor_id)  # TopicNotPending
         if not await self._topics.save_review(reviewed):
             # Another admin reviewed it in the meantime; their review stands.

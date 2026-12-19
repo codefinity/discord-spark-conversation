@@ -27,5 +27,5 @@ class TopicRepository(ABC):
         """
 
     @abstractmethod
-    async def approved_ids(self, channel_id: int) -> list[int]:
-        """Return the IDs of the channel's approved topics, the ones that can be sparked there."""
+    async def approved_ids(self, *, guild_id: int, subject: str) -> list[int]:
+        """Return the IDs of the subject's approved topics in the server: the ones its channels can spark."""

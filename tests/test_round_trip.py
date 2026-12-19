@@ -24,11 +24,13 @@ from tests.fakes import (
     ADMIN_CHANNEL_IDS,
     ADMIN_ID,
     CHANNEL_ID,
-    CONVERSATION_CHANNEL_IDS,
     MANAGER_ID,
     MEMBER_ID,
     OTHER_CHANNEL_ID,
     OTHER_MEMBER_ID,
+    PSYCHOLOGY,
+    SAME_SUBJECT_CHANNEL_ID,
+    SUBJECTS,
     FakeChatPlatform,
 )
 
@@ -45,23 +47,28 @@ def test_submit_approve_spark_and_react(tmp_path):
                 sparks=SqlAlchemyTopicSparks(database.sessions),
                 reactions=SqlAlchemyTopicReactions(database.sessions),
                 reader=reader,
-                conversation_channel_ids=CONVERSATION_CHANNEL_IDS,
+                subjects=SUBJECTS,
                 admin_channel_ids=ADMIN_CHANNEL_IDS,
             )
 
-            # The API: a member submits three topics for one channel and one for another.
+            # The API: a member submits three Psychology topics, from both its
+            # channels, and one Philosophy topic.
             async def submit(channel_id, text):
                 request = SubmitTopicRequest(actor_id=OTHER_MEMBER_ID, channel_id=channel_id, text=text)
                 return await api.submit_topic.execute(request)
 
             first = await submit(CHANNEL_ID, "First")
-            second = await submit(CHANNEL_ID, "Second")
+            second = await submit(SAME_SUBJECT_CHANNEL_ID, "Second")
             rejected = await submit(CHANNEL_ID, "Rejected")
             elsewhere = await submit(OTHER_CHANNEL_ID, "Elsewhere")
             pending = await api.list_channel_topics.execute(
                 ListChannelTopicsRequest(actor_id=ADMIN_ID, channel_id=CHANNEL_ID, status=TopicStatus.PENDING)
             )
-            assert [t.topic_id for t in pending] == [first, second, rejected]
+            assert [(t.topic_id, t.subject) for t in pending] == [
+                (first, PSYCHOLOGY),
+                (second, PSYCHOLOGY),
+                (rejected, PSYCHOLOGY),
+            ]
 
             # The admins approve three, and reject one.
             for topic_id, verdict, admin in [
@@ -72,12 +79,15 @@ def test_submit_approve_spark_and_react(tmp_path):
             ]:
                 await api.review_topic.execute(ReviewTopicRequest(actor_id=admin, topic_id=topic_id, verdict=verdict))
 
-            # Discord: members spark conversations in CHANNEL: only its approved
-            # topics, and never the same one twice in a row.
+            # Discord: members spark conversations in either Psychology channel:
+            # only its approved topics, and never the same one twice in a row.
             spark = SparkConversationRequest(user_id=MEMBER_ID, channel_id=CHANNEL_ID)
             sparked = [await bot.spark_conversation.execute(spark) for _ in range(6)]
             assert set(sparked) == {first, second}
             assert all(a != b for a, b in zip(sparked, sparked[1:]))
+            spark = SparkConversationRequest(user_id=MEMBER_ID, channel_id=SAME_SUBJECT_CHANNEL_ID)
+            sparked.append(await bot.spark_conversation.execute(spark))
+            assert sparked[-1] in {first, second}
 
             # They react from the card, and change their mind; the card counts them.
             for user_id, reaction in [(MEMBER_ID, Reaction.LIKE), (MEMBER_ID, Reaction.DISLIKE), (ADMIN_ID, Reaction.LIKE)]:

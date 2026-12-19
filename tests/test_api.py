@@ -11,12 +11,14 @@ from tests.fakes import (
     ADMIN_CHANNEL_IDS,
     ADMIN_ID,
     CHANNEL_ID,
-    CONVERSATION_CHANNEL_IDS,
     GUILD_ID,
     HIDDEN_CHANNEL_ID,
     MANAGER_ID,
     MEMBER_ID,
     OTHER_CHANNEL_ID,
+    PHILOSOPHY,
+    SAME_SUBJECT_CHANNEL_ID,
+    SUBJECTS,
     TEXT_CHANNEL_ID,
     add_topic,
 )
@@ -59,7 +61,7 @@ def api(platform, store, authenticator, bot):
         sparks=store,
         reactions=store,
         reader=store,
-        conversation_channel_ids=CONVERSATION_CHANNEL_IDS,
+        subjects=SUBJECTS,
         admin_channel_ids=ADMIN_CHANNEL_IDS,
     )
     app = create_app(api_use_cases, authenticator, is_bot_ready=lambda: bot.ready)
@@ -113,11 +115,14 @@ def test_the_api_says_so_when_discord_cannot_check_a_token(api, authenticator):
 # --- Submitters ---------------------------------------------------------------
 
 
-def test_lists_the_conversation_channels_the_caller_can_see_with_ids_as_strings(api):
+def test_lists_the_conversation_channels_the_caller_can_see_and_their_subjects_with_ids_as_strings(api):
     response = api.get("/channels", headers=MEMBER)
 
     assert response.status_code == 200
-    assert response.json()[0] == {"id": str(OTHER_CHANNEL_ID), "guild_id": str(GUILD_ID), "name": "games night"}
+    assert response.json()[:2] == [
+        {"id": str(SAME_SUBJECT_CHANNEL_ID), "guild_id": str(GUILD_ID), "name": "Calm corner", "subject": "Psychology"},
+        {"id": str(OTHER_CHANNEL_ID), "guild_id": str(GUILD_ID), "name": "games night", "subject": "Philosophy"},
+    ]
     assert str(HIDDEN_CHANNEL_ID) not in [channel["id"] for channel in response.json()]
 
 
@@ -137,7 +142,8 @@ def test_a_submitter_follows_their_topics(api):
 
     assert topic["id"] == topic_id
     assert (topic["status"], topic["text"]) == ("pending", "Cats or dogs?")
-    assert (topic["channel_id"], topic["submitted_by"]) == (str(CHANNEL_ID), str(MEMBER_ID))
+    assert (topic["subject"], topic["submitted_by"]) == ("Psychology", str(MEMBER_ID))
+    assert "channel_id" not in topic
     assert (topic["reviewed_by"], topic["reviewed_at"]) == (None, None)
     assert (topic["sparks"], topic["likes"], topic["dislikes"]) == (0, 0, 0)
 
@@ -169,14 +175,16 @@ def test_submitting_without_a_channel_is_refused(api):
 # --- Admins -------------------------------------------------------------------
 
 
-def test_an_admin_lists_the_pending_topics_of_a_channel(api, store):
+def test_an_admin_lists_the_pending_topics_of_a_channels_subject(api, store):
     pending = add_topic(store, status=TopicStatus.PENDING)
     add_topic(store, status=TopicStatus.APPROVED)
+    add_topic(store, subject=PHILOSOPHY, status=TopicStatus.PENDING)
 
-    response = api.get(f"/channels/{CHANNEL_ID}/topics", params={"status": "pending"}, headers=ADMIN)
+    for channel_id in (CHANNEL_ID, SAME_SUBJECT_CHANNEL_ID):  # both about Psychology
+        response = api.get(f"/channels/{channel_id}/topics", params={"status": "pending"}, headers=ADMIN)
 
-    assert response.status_code == 200
-    assert [topic["id"] for topic in response.json()] == [pending]
+        assert response.status_code == 200
+        assert [topic["id"] for topic in response.json()] == [pending]
 
 
 def test_listing_with_an_unknown_status_is_refused(api):

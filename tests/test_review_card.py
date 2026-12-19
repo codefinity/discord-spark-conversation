@@ -17,6 +17,7 @@ from bot.adapters.driving.discord.ui.review import (
     review_view,
 )
 from bot.core.domain.errors import NotAnAdmin, TopicNotPending
+from bot.core.domain.subject import Subjects
 from bot.core.domain.topic import TopicStatus, Verdict
 from bot.core.ports.driving.commands.curation import ReviewTopicRequest, SubmitTopicRequest
 from bot.core.ports.driving.queries.curation import ReviewCard, TopicSummary
@@ -27,6 +28,7 @@ from tests.fakes import (
     CHANNEL_ID,
     MANAGER_ID,
     MEMBER_ID,
+    PSYCHOLOGY,
     REVIEWED_AT,
     SUBMITTED_AT,
 )
@@ -36,7 +38,7 @@ def summary(status=TopicStatus.PENDING, reviewed_by=None) -> TopicSummary:
     return TopicSummary(
         topic_id=7,
         guild_id=1,
-        channel_id=CHANNEL_ID,
+        subject=PSYCHOLOGY,
         text="Mountains or sea?",
         status=status,
         submitted_by=MEMBER_ID,
@@ -82,8 +84,8 @@ def test_a_pending_card_shows_the_topic_and_offers_accept_and_reject():
     accept, reject = review_view(card).children
 
     assert (embed.description, embed.timestamp) == ("Mountains or sea?", SUBMITTED_AT)
-    assert fields(embed) == {"Channel": f"<#{CHANNEL_ID}>", "Suggested by": f"<@{MEMBER_ID}>"}
-    assert review_message(card) == f"A topic for <#{CHANNEL_ID}> is waiting for review."
+    assert fields(embed) == {"Subject": "Psychology", "Suggested by": f"<@{MEMBER_ID}>"}
+    assert review_message(card) == "A topic about **Psychology** is waiting for review."
     assert (accept.item.label, accept.custom_id, accept.item.style) == (
         "Accept",
         "spark:review:7:approve",
@@ -110,7 +112,7 @@ def test_a_reviewed_card_shows_who_reviewed_it_and_has_no_buttons(status, field,
 
     assert fields(embed)[field] == f"<@{MANAGER_ID}>"
     assert embed.colour == colour
-    assert review_message(card) == f"A topic for <#{CHANNEL_ID}> was {word}."
+    assert review_message(card) == f"A topic about **Psychology** was {word}."
     assert review_view(card) is None
 
 
@@ -124,7 +126,7 @@ def test_a_submitted_topic_gets_a_review_card_in_its_servers_admin_channel(platf
     topic_id = submit(client)
 
     [message] = admins.sent
-    assert message.content == f"A topic for <#{CHANNEL_ID}> is waiting for review."
+    assert message.content == "A topic about **Psychology** is waiting for review."
     assert message.embed.description == "Mountains or sea?"
     assert [button.custom_id for button in message.view.children] == [
         f"spark:review:{topic_id}:approve",
@@ -234,7 +236,7 @@ def test_the_setup_check_reports_each_problem_with_the_admin_channels(caplog):
         FakeVoiceChannel(43, name="a voice channel", guild=third),
     ]
     client = FakeClient(
-        channels, conversation_channel_ids=frozenset({10, 30}), admin_channel_ids=frozenset({40, 41, 42, 43, 45, 99})
+        channels, subjects=Subjects({"Psychology": [10, 30]}), admin_channel_ids=frozenset({40, 41, 42, 43, 45, 99})
     )
 
     with caplog.at_level(logging.INFO):

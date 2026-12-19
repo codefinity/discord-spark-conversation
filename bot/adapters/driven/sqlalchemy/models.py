@@ -15,6 +15,7 @@ from datetime import datetime
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from bot.core.domain.subject import SUBJECT_MAX_LENGTH
 from bot.core.domain.topic import TOPIC_MAX_LENGTH, Reaction, TopicStatus
 
 
@@ -32,8 +33,9 @@ class TopicRow(Base):
     __tablename__ = "topics"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    guild_id: Mapped[int] = mapped_column(BigInteger)  # the conversation channel's server
-    channel_id: Mapped[int] = mapped_column(BigInteger)  # the voice channel it belongs to
+    guild_id: Mapped[int] = mapped_column(BigInteger)  # the server it was submitted in, whose admins review it
+    # Its subject's name, as in SUBJECTS: the topic is sparked in every channel of the subject.
+    subject: Mapped[str] = mapped_column(String(SUBJECT_MAX_LENGTH))
     text: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16))  # a TopicStatus value
     submitted_by: Mapped[int] = mapped_column(BigInteger)  # Discord user ID
@@ -43,6 +45,7 @@ class TopicRow(Base):
 
     __table_args__ = (
         CheckConstraint(_one_of("status", TopicStatus), name="ck_topics_status"),
+        CheckConstraint(f"length(subject) BETWEEN 1 AND {SUBJECT_MAX_LENGTH}", name="ck_topics_subject"),
         CheckConstraint(f"length(text) BETWEEN 1 AND {TOPIC_MAX_LENGTH}", name="ck_topics_text"),
         # A topic has a reviewer and a review time exactly when it is no longer pending.
         CheckConstraint(
@@ -50,26 +53,30 @@ class TopicRow(Base):
             " OR (status <> 'pending' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)",
             name="ck_topics_review",
         ),
-        # Picking a channel's approved topics, and listing a channel's topics by status.
-        Index("ix_topics_channel_id_status", "channel_id", "status"),
+        # Picking a subject's approved topics in a server, and listing them by status.
+        Index("ix_topics_guild_id_subject_status", "guild_id", "subject", "status"),
         # Listing a submitter's topics.
         Index("ix_topics_submitted_by", "submitted_by"),
     )
 
 
 class TopicSparkRow(Base):
-    """One row each time a topic is sparked: which topic, by whom, and when."""
+    """One row each time a topic is sparked: which topic, in which channel, by whom, and when."""
 
     __tablename__ = "topic_sparks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"))
+    channel_id: Mapped[int] = mapped_column(BigInteger)  # the voice channel it was sparked in
     sparked_by: Mapped[int] = mapped_column(BigInteger)  # Discord user ID
     sparked_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
 
-    # Counting a topic's sparks. The newest spark of a channel is found by
-    # walking the primary key backwards.
-    __table_args__ = (Index("ix_topic_sparks_topic_id", "topic_id"),)
+    __table_args__ = (
+        # Counting a topic's sparks.
+        Index("ix_topic_sparks_topic_id", "topic_id"),
+        # The newest spark of a channel: its highest ID.
+        Index("ix_topic_sparks_channel_id_id", "channel_id", "id"),
+    )
 
 
 class TopicReactionRow(Base):

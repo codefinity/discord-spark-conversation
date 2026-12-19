@@ -19,11 +19,11 @@ class InvalidTopic(DomainError):
 
 
 class NotAConversationChannel(DomainError):
-    """The channel is not a conversation channel (a voice channel in CONVERSATION_CHANNEL_IDS), or the bot cannot see it."""
+    """The channel is not a conversation channel (a voice channel in SUBJECTS), or the bot cannot see it."""
 
 
 class CannotViewChannel(DomainError):
-    """The member is not in the channel's server, or cannot see the channel."""
+    """The member is not in the channel's server, or cannot see the channel (for a topic: any channel of its subject)."""
 
 
 class NotAnAdmin(DomainError):
@@ -31,7 +31,7 @@ class NotAnAdmin(DomainError):
 
 
 class TopicNotFound(DomainError):
-    """There is no topic with this ID (or, for a member, no approved topic of a channel they can see)."""
+    """There is no topic with this ID (or, for a member, no approved topic of a subject they can see)."""
 
 
 class TopicNotPending(DomainError):

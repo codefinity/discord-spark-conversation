@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from main import DEFAULT_API_PORT, load_settings, main, parse_channel_ids, parse_port
+from bot.core.domain.subject import Subjects
+from main import DEFAULT_API_PORT, load_settings, main, parse_channel_ids, parse_port, parse_subjects
 
-REAL = "DISCORD_TOKEN=real-token\nCONVERSATION_CHANNEL_IDS=1,2\n"
-TEST = "DISCORD_TOKEN=test-token\nCONVERSATION_CHANNEL_IDS=3\n"
+REAL = "DISCORD_TOKEN=real-token\nSUBJECTS=Psychology: 1, 2\n"
+TEST = "DISCORD_TOKEN=test-token\nSUBJECTS=Psychology: 3\n"
 
 
 def write(directory, name, text):
@@ -35,6 +36,36 @@ def test_refuses_anything_but_channel_ids(raw):
 
 
 @pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Psychology: 1", {"Psychology": [1]}),
+        ("Psychology: 1, 2; Philosophy: 3", {"Psychology": [1, 2], "Philosophy": [3]}),
+        (" Psychology:1,2 ;\n Deep talk : 3 ; ", {"Psychology": [1, 2], "Deep talk": [3]}),
+        ("Psychology: 1, 2\nPhilosophy: 3", {"Psychology": [1, 2], "Philosophy": [3]}),  # one per line
+    ],
+)
+def test_parses_subjects_and_their_channels(raw, expected):
+    assert parse_subjects(raw) == Subjects(expected)
+
+
+@pytest.mark.parametrize(
+    ("raw", "message"),
+    [
+        ("", "no subjects"),
+        ("Psychology", "no colon"),
+        ("Psychology: lounge", "channels of 'Psychology' must be numeric IDs"),
+        ("Psychology:", "channels of 'Psychology' must be numeric IDs"),
+        (": 1", "1 to 100 characters"),
+        ("Psychology: 1; Philosophy: 1", "Channel 1 is in two subjects"),
+        ("Psychology: 1; psychology: 2", "listed twice"),
+    ],
+)
+def test_refuses_subjects_that_are_not_right(raw, message):
+    with pytest.raises(ValueError, match=message):
+        parse_subjects(raw)
+
+
+@pytest.mark.parametrize(
     ("raw", "expected"), [("", DEFAULT_API_PORT), ("  ", DEFAULT_API_PORT), ("8080", 8080), (" 1 ", 1), ("65535", 65535)]
 )
 def test_parses_a_port(raw, expected):
@@ -52,22 +83,37 @@ def test_reads_env_by_default(tmp_path):
 
     settings = load_settings(environ={}, directory=tmp_path)
 
-    assert (settings.token, settings.conversation_channel_ids) == ("real-token", {1, 2})
+    assert (settings.token, settings.subjects) == ("real-token", Subjects({"Psychology": [1, 2]}))
     assert (settings.database_path, settings.api_port, settings.api_host) == (Path("bot.db"), DEFAULT_API_PORT, "127.0.0.1")
 
 
+def test_subjects_may_span_lines_in_quotes(tmp_path):
+    write(tmp_path, ".env", 'DISCORD_TOKEN=real-token\nSUBJECTS="Psychology: 1, 2\nPhilosophy: 3"\n')
+
+    settings = load_settings(environ={}, directory=tmp_path)
+
+    assert settings.subjects == Subjects({"Psychology": [1, 2], "Philosophy": [3]})
+
+
 def test_the_token_is_required(tmp_path):
-    write(tmp_path, ".env", "CONVERSATION_CHANNEL_IDS=1\n")
+    write(tmp_path, ".env", "SUBJECTS=Psychology: 1\n")
 
     with pytest.raises(SystemExit, match=r"DISCORD_TOKEN is not set\. Add the bot's token to the \.env file"):
         load_settings(environ={}, directory=tmp_path)
 
 
-@pytest.mark.parametrize("line", ["", "CONVERSATION_CHANNEL_IDS=\n", "CONVERSATION_CHANNEL_IDS=lounge\n"])
-def test_conversation_channels_are_required(tmp_path, line):
+@pytest.mark.parametrize("line", ["", "SUBJECTS=\n", "SUBJECTS=Psychology\n", "SUBJECTS=Psychology: lounge\n"])
+def test_subjects_are_required(tmp_path, line):
     write(tmp_path, ".env", "DISCORD_TOKEN=real-token\n" + line)
 
-    with pytest.raises(SystemExit, match="CONVERSATION_CHANNEL_IDS must list"):
+    with pytest.raises(SystemExit, match="SUBJECTS must list each subject with its conversation voice channels"):
+        load_settings(environ={}, directory=tmp_path)
+
+
+def test_conversation_channel_ids_must_move_to_subjects(tmp_path):
+    write(tmp_path, ".env", "DISCORD_TOKEN=real-token\nCONVERSATION_CHANNEL_IDS=1,2\n")
+
+    with pytest.raises(SystemExit, match="CONVERSATION_CHANNEL_IDS is replaced by SUBJECTS"):
         load_settings(environ={}, directory=tmp_path)
 
 
@@ -88,7 +134,7 @@ def test_admin_channels_must_be_channel_ids(tmp_path):
 def test_a_conversation_channel_cannot_be_an_admin_channel(tmp_path):
     write(tmp_path, ".env", REAL + "ADMIN_CHANNEL_IDS=7,2\n")
 
-    with pytest.raises(SystemExit, match="Channel 2 is in both"):
+    with pytest.raises(SystemExit, match="Channel 2 is in both SUBJECTS and ADMIN_CHANNEL_IDS"):
         load_settings(environ={}, directory=tmp_path)
 
 
@@ -106,7 +152,7 @@ def test_a_profile_reads_only_its_own_file_and_has_its_own_database(tmp_path):
 
     settings = load_settings("dev", environ={}, directory=tmp_path)
 
-    assert (settings.token, settings.conversation_channel_ids) == ("test-token", {3})
+    assert (settings.token, settings.subjects.channel_ids) == ("test-token", {3})
     assert settings.database_path == Path("bot-dev.db")
     assert settings.api_port == DEFAULT_API_PORT  # not .env's 9000
 
@@ -125,7 +171,7 @@ def test_a_profile_without_its_file_is_refused(tmp_path):
 
 
 def test_a_missing_token_names_the_profile_file(tmp_path):
-    write(tmp_path, ".env.dev", "CONVERSATION_CHANNEL_IDS=3\n")
+    write(tmp_path, ".env.dev", "SUBJECTS=Psychology: 3\n")
 
     with pytest.raises(SystemExit, match=r"to the \.env\.dev file"):
         load_settings("dev", environ={}, directory=tmp_path)
@@ -137,7 +183,7 @@ def test_a_profile_may_use_the_bot_and_channels_of_env_with_its_own_database(tmp
 
     settings = load_settings("dev", environ={}, directory=tmp_path)
 
-    assert (settings.token, settings.conversation_channel_ids) == ("real-token", {1, 2})
+    assert (settings.token, settings.subjects.channel_ids) == ("real-token", {1, 2})
     assert settings.database_path == Path("bot-dev.db")
 
 

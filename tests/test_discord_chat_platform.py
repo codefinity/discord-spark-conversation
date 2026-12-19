@@ -112,6 +112,8 @@ def test_other_channels_are_not_known(platform):
         (MANAGER_ID, PRIVATE_ID, MemberAccess(can_view_channel=True, can_manage_server=True)),
         (MEMBER_ID, STAGE_ID, MemberAccess(can_view_channel=False, can_manage_server=False)),
         (MANAGER_ID, 404, MemberAccess(can_view_channel=False, can_manage_server=True)),  # channel gone
+        (MANAGER_ID, None, MemberAccess(can_view_channel=False, can_manage_server=True)),  # the server alone
+        (MEMBER_ID, None, MemberAccess(can_view_channel=False, can_manage_server=False)),
         (NEWCOMER_ID, VOICE_ID, MemberAccess(can_view_channel=True, can_manage_server=False)),  # asked Discord
         (STRANGER_ID, VOICE_ID, NO_ACCESS),
     ],

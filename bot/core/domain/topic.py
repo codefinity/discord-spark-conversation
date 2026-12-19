@@ -38,19 +38,20 @@ class NewTopic:
     """A topic as submitted, before the repository gives it an ID. It starts pending."""
 
     guild_id: int
-    channel_id: int
-    """The conversation (voice) channel the topic belongs to. It is sparked only there."""
+    """The server the topic was submitted in. Its admins review it, and it is sparked only there."""
+    subject: str
+    """What the topic is about, such as Psychology. It is sparked in every channel of the subject."""
     text: str
     submitted_by: int
 
 
 @dataclass(frozen=True)
 class Topic:
-    """A conversation topic, grouped by the voice channel it belongs to."""
+    """A conversation topic, grouped by its subject in its server."""
 
     topic_id: int
     guild_id: int
-    channel_id: int
+    subject: str
     text: str
     submitted_by: int
     status: TopicStatus

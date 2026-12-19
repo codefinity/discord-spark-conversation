@@ -21,7 +21,10 @@ Snowflake = Annotated[int, Field(gt=0, le=MAX_ID), PlainSerializer(str, return_t
 
 
 class SubmitTopicBody(BaseModel):
-    channel_id: Snowflake = Field(description="The conversation (voice) channel the topic is for.")
+    channel_id: Snowflake = Field(
+        description="A conversation (voice) channel: the topic is for its subject, and can be sparked in every "
+        "channel of that subject in its server."
+    )
     text: str = Field(
         description=f"The topic: 1 to {TOPIC_MAX_LENGTH} characters. Discord Markdown and line breaks are kept."
     )
@@ -41,16 +44,17 @@ class Channel(BaseModel):
     id: Snowflake
     guild_id: Snowflake
     name: str
+    subject: str = Field(description="What the channel's topics are about, such as Psychology.")
 
     @classmethod
     def of(cls, channel: ConversationChannel) -> "Channel":
-        return cls(id=channel.channel_id, guild_id=channel.guild_id, name=channel.name)
+        return cls(id=channel.channel_id, guild_id=channel.guild_id, name=channel.name, subject=channel.subject)
 
 
 class Topic(BaseModel):
     id: int
     guild_id: Snowflake
-    channel_id: Snowflake
+    subject: str
     text: str
     status: TopicStatus
     submitted_by: Snowflake
@@ -66,7 +70,7 @@ class Topic(BaseModel):
         return cls(
             id=topic.topic_id,
             guild_id=topic.guild_id,
-            channel_id=topic.channel_id,
+            subject=topic.subject,
             text=topic.text,
             status=topic.status,
             submitted_by=topic.submitted_by,

@@ -22,7 +22,7 @@ _DISLIKES = "(SELECT COUNT(*) FROM topic_reactions AS r WHERE r.topic_id = t.id 
 
 # Only approved topics are shown on cards. Column order matches TopicCard's fields.
 _CARD_SQL = f"""
-SELECT t.id, t.guild_id, t.channel_id, t.text, t.submitted_by, {_LIKES} AS likes, {_DISLIKES} AS dislikes
+SELECT t.id, t.guild_id, t.subject, t.text, t.submitted_by, {_LIKES} AS likes, {_DISLIKES} AS dislikes
 FROM topics AS t
 WHERE t.id = :topic_id AND t.status = 'approved'
 """
@@ -30,7 +30,7 @@ WHERE t.id = :topic_id AND t.status = 'approved'
 # Column order matches TopicSummary's fields; _to_summary relies on it.
 _SUMMARY_SQL = f"""
 SELECT
-    t.id, t.guild_id, t.channel_id, t.text, t.status,
+    t.id, t.guild_id, t.subject, t.text, t.status,
     t.submitted_by, t.submitted_at, t.reviewed_by, t.reviewed_at,
     (SELECT COUNT(*) FROM topic_sparks AS s WHERE s.topic_id = t.id) AS sparks,
     {_LIKES} AS likes,
@@ -38,8 +38,10 @@ SELECT
 FROM topics AS t
 """
 
-_CHANNEL_SQL = (
-    _SUMMARY_SQL + "WHERE t.channel_id = :channel_id AND (:status IS NULL OR t.status = :status)\nORDER BY t.id"
+_SUBJECT_SQL = (
+    _SUMMARY_SQL
+    + "WHERE t.guild_id = :guild_id AND t.subject = :subject AND (:status IS NULL OR t.status = :status)\n"
+    + "ORDER BY t.id"
 )
 _SUBMITTER_SQL = _SUMMARY_SQL + "WHERE t.submitted_by = :user_id\nORDER BY t.id"
 _ONE_SQL = _SUMMARY_SQL + "WHERE t.id = :topic_id"
@@ -68,11 +70,11 @@ class SqliteTopicReader(TopicReader):
             row = await cursor.fetchone()
         if row is None:
             return None
-        topic_id, guild_id, channel_id, text, submitted_by, likes, dislikes = row
+        topic_id, guild_id, subject, text, submitted_by, likes, dislikes = row
         return TopicCard(
             topic_id=topic_id,
             guild_id=guild_id,
-            channel_id=channel_id,
+            subject=subject,
             text=text,
             submitted_by=submitted_by,
             likes=likes,
@@ -84,9 +86,15 @@ class SqliteTopicReader(TopicReader):
             row = await cursor.fetchone()
         return _to_summary(row) if row is not None else None
 
-    async def list_for_channel(self, channel_id: int, status: TopicStatus | None = None) -> list[TopicSummary]:
-        parameters = {"channel_id": channel_id, "status": status.value if status is not None else None}
-        async with self._db.execute(_CHANNEL_SQL, parameters) as cursor:
+    async def list_for_subject(
+        self, *, guild_id: int, subject: str, status: TopicStatus | None = None
+    ) -> list[TopicSummary]:
+        parameters = {
+            "guild_id": guild_id,
+            "subject": subject,
+            "status": status.value if status is not None else None,
+        }
+        async with self._db.execute(_SUBJECT_SQL, parameters) as cursor:
             rows = await cursor.fetchall()
         return [_to_summary(row) for row in rows]
 
@@ -100,7 +108,7 @@ def _to_summary(row: aiosqlite.Row | tuple) -> TopicSummary:
     (
         topic_id,
         guild_id,
-        channel_id,
+        subject,
         text,
         status,
         submitted_by,
@@ -114,7 +122,7 @@ def _to_summary(row: aiosqlite.Row | tuple) -> TopicSummary:
     return TopicSummary(
         topic_id=topic_id,
         guild_id=guild_id,
-        channel_id=channel_id,
+        subject=subject,
         text=text,
         status=TopicStatus(status),
         submitted_by=submitted_by,

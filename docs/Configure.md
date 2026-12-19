@@ -1,6 +1,6 @@
 # Configure
 
-This guide covers everything the bot needs before it can run. You create the bot in Discord, invite it to your server, choose the voice channels, create a channel for the admins, and fill in the `.env` file. Then follow [Install](Install.md) to run the bot on your computer, or [Deploy](Deploy.md) to run it on a server.
+This guide covers everything the bot needs before it can run. You create the bot in Discord, invite it to your server, choose the subjects and their voice channels, create a channel for the admins, and fill in the `.env` file. Then follow [Install](Install.md) to run the bot on your computer, or [Deploy](Deploy.md) to run it on a server.
 
 ## 1. Create the bot in Discord
 
@@ -31,12 +31,13 @@ The link asks for three permissions (the number 19456 at its end) and the `appli
 
 The bot needs nothing more. The topic cards, the `/addtopic` card and every reply are answers to a member's own command or click, which Discord lets a bot send without channel permissions. The bot never joins a call: it doesn't need **Connect** or **Speak**, nor the **Message Content Intent**. Don't give it **Administrator**.
 
-## 3. Choose the conversation channels
+## 3. Choose the subjects and their channels
 
-A conversation channel is a voice channel with its own topics, such as 🔊 Lounge or 🔊 Games night.
+Topics are grouped by **subject**, such as Psychology or Philosophy: "How do you deal with sadness?" is a Psychology topic. A **conversation channel** is a voice channel with a subject. A subject can have one or many channels: if 🔊 Lounge and 🔊 Calm corner are both Psychology channels, `/sparkconversation` in either picks among the Psychology topics, and a topic suggested in one can be sparked in both.
 
-1. In Discord, open **User Settings > Advanced** and turn on **Developer Mode**.
-2. Right-click each voice channel and choose **Copy Channel ID**. Together, these IDs make up your `CONVERSATION_CHANNEL_IDS`.
+1. Decide on the subjects, and which voice channels each one has. A channel has one subject.
+2. In Discord, open **User Settings > Advanced** and turn on **Developer Mode**.
+3. Right-click each voice channel and choose **Copy Channel ID**. You list them under their subjects in `SUBJECTS`, in step 5.
 
 Members use `/sparkconversation` and `/addtopic` in the voice channel's **chat**: click the speech-bubble icon next to the channel's name (or open the call and its chat panel). Everyone who can see the channel can spark conversations and suggest topics there; Discord's own permissions decide who that is. Members need the **Use Application Commands** permission there, which `@everyone` has by default.
 
@@ -59,7 +60,7 @@ The bot reads its settings from a file named `.env` in the bot's folder, beside 
 | Setting | Required | What it is |
 |---|---|---|
 | `DISCORD_TOKEN` | Yes | The token from step 1. |
-| `CONVERSATION_CHANNEL_IDS` | Yes | The voice channels' IDs from step 3, separated by commas. One ID is fine. |
+| `SUBJECTS` | Yes | Each subject from step 3: its name, a colon, and its voice channels' IDs separated by commas. Put a semicolon between subjects. A name may have spaces, but no `:` or `;`, and is at most 100 characters. One subject with one channel is fine. |
 | `ADMIN_CHANNEL_IDS` | No | The admin channels' IDs from step 4, one per server, separated by commas. Without it, topics get no review card. |
 | `DATABASE_PATH` | No | Where the bot keeps its SQLite database file. The default is `bot.db` in the folder the bot is started from. The folder must exist. SQLite also keeps two files beside it while the bot runs, ending in `-wal` and `-shm`. |
 | `API_HOST` | No | The address the API listens on. The default, `127.0.0.1`, accepts requests from this computer only. |
@@ -69,11 +70,21 @@ For example:
 
 ```sh
 DISCORD_TOKEN=your-bot-token
-CONVERSATION_CHANNEL_IDS=123456789012345678,234567890123456789
-ADMIN_CHANNEL_IDS=345678901234567890
+SUBJECTS=Psychology: 123456789012345678, 234567890123456789; Philosophy: 345678901234567890
+ADMIN_CHANNEL_IDS=456789012345678901
 DATABASE_PATH=/opt/sparkbot/bot.db
 ```
 
+With many subjects, you may put each on its own line, inside double quotes:
+
+```sh
+SUBJECTS="Psychology: 123456789012345678, 234567890123456789
+Philosophy: 345678901234567890
+Public Speaking: 567890123456789012"
+```
+
+- A subject's name appears on the cards, and is how its topics find it: if you rename a subject, even only its case, its topics stay under the old name, and no channel sparks them. Moving a channel to another subject is fine: the channel then sparks that subject's topics.
+- Each server has its own topics. A subject with channels in two servers has separate topics in each, reviewed by each server's admins.
 - Keep `.env` private, because it holds the token. On Linux, run `chmod 600 .env`.
 - API callers send their Discord tokens, so don't expose the API to a network without HTTPS. Keep `API_HOST=127.0.0.1` and put a reverse proxy with HTTPS in front of it, as in [Deploy](Deploy.md#7-put-the-api-behind-https).
 - If a setting is also set as an environment variable, the environment variable wins over `.env`.
@@ -90,9 +101,10 @@ When the bot starts, it checks the settings and stops if one is wrong:
 | Message | What to do |
 |---|---|
 | `DISCORD_TOKEN is not set. Add the bot's token to the .env file.` | Add the token. Check that the file is named `.env` and is beside `main.py`. |
-| `CONVERSATION_CHANNEL_IDS must list the numeric IDs of the conversation voice channels, ...` | Paste the voice channel IDs only: digits, separated by commas, with no quotes. |
+| `SUBJECTS must list each subject with its conversation voice channels. ...` | The message says what is wrong. Write `Name: ID, ID; Name: ID`, with only digits in the IDs. A channel can be in one subject only, and two subjects can't have the same name. |
+| `CONVERSATION_CHANNEL_IDS is replaced by SUBJECTS, ...` | Settings from before subjects: list the channels under their subjects in `SUBJECTS`, and remove `CONVERSATION_CHANNEL_IDS`. |
 | `ADMIN_CHANNEL_IDS must list the numeric IDs of the admin text channels, ...` | Paste the channel IDs only, or leave it empty. |
-| `Channel <ID> is in both CONVERSATION_CHANNEL_IDS and ADMIN_CHANNEL_IDS. ...` | The admin channel must be a private text channel. |
+| `Channel <ID> is in both SUBJECTS and ADMIN_CHANNEL_IDS. ...` | The admin channel must be a private text channel. |
 | `API_PORT must be a port number from 1 to 65535, or empty.` | Fix or remove `API_PORT`. |
 | `Discord refused the token in DISCORD_TOKEN. ...` | The token is wrong, or it was reset. Copy a new one from the **Bot** page. |
 | `Turn on the Server Members Intent ...` | Do step 1.5, then start the bot again. |
@@ -100,8 +112,8 @@ When the bot starts, it checks the settings and stops if one is wrong:
 
 Once the bot is connected, it logs one of these for each conversation channel:
 
-- `Serving conversation channel '<name>' in '<server>'`: that channel is set up.
-- `Conversation channel <ID> in CONVERSATION_CHANNEL_IDS is not a voice channel the bot can see`: the ID is for a text or stage channel, or for a server the bot isn't in. The other channels still work.
+- `Serving conversation channel '<name>' in '<server>', subject '<subject>'`: that channel is set up.
+- `Conversation channel <ID> of subject '<subject>' in SUBJECTS is not a voice channel the bot can see`: the ID is for a text or stage channel, or for a server the bot isn't in. The other channels still work.
 
 Then it logs one of these for the admin channels:
 
@@ -116,4 +128,4 @@ Then it logs one of these for the admin channels:
 
 ## Fixed settings
 
-These are set in code, in `bot/core/domain/topic.py`, not in `.env`: the longest topic (1000 characters).
+These are set in code, not in `.env`: the longest topic (1000 characters, in `bot/core/domain/topic.py`) and the longest subject name (100 characters, in `bot/core/domain/subject.py`).

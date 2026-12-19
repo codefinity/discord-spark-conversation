@@ -47,9 +47,10 @@ class ChatPlatform(ABC):
         """Return the channel, or None if it is not a text or voice channel the bot can see."""
 
     @abstractmethod
-    async def member_access(self, *, guild_id: int, channel_id: int, user_id: int) -> MemberAccess:
-        """Return what the user may do in the channel.
+    async def member_access(self, *, guild_id: int, channel_id: int | None, user_id: int) -> MemberAccess:
+        """Return what the user may do in the channel, or in the server alone if channel_id is None.
 
         A user who is not in the server, or a server the bot is not in, gets
-        NO_ACCESS. The server's permissions still apply if the channel is gone.
+        NO_ACCESS. The server's permissions still apply if the channel is gone,
+        or none is given; can_view_channel is then False.
         """

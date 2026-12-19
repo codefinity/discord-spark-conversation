@@ -6,7 +6,7 @@ import discord
 
 from bot.adapters.driving.discord.ui.add_topic import SentDrafts
 from main import build_use_cases
-from tests.fakes import ADMIN_CHANNEL_IDS, CONVERSATION_CHANNEL_IDS, GUILD_ID
+from tests.fakes import ADMIN_CHANNEL_IDS, GUILD_ID, SUBJECTS
 
 CAN_POST = ("view_channel", "send_messages", "embed_links")
 
@@ -61,11 +61,9 @@ class FakeVoiceChannel(discord.VoiceChannel):
 class FakeClient:
     """The parts of SparkClient that the UI uses."""
 
-    def __init__(
-        self, channels=(), *, conversation_channel_ids=CONVERSATION_CHANNEL_IDS, admin_channel_ids=ADMIN_CHANNEL_IDS
-    ):
+    def __init__(self, channels=(), *, subjects=SUBJECTS, admin_channel_ids=ADMIN_CHANNEL_IDS):
         self.channels = {channel.id: channel for channel in channels}
-        self.conversation_channel_ids = conversation_channel_ids
+        self.subjects = subjects
         self.admin_channel_ids = admin_channel_ids
         self.sent_drafts = SentDrafts()
         self.use_cases = None
@@ -83,7 +81,7 @@ def connect(platform, store, *channels, admin_channel_ids=ADMIN_CHANNEL_IDS) -> 
         sparks=store,
         reactions=store,
         reader=store,
-        conversation_channel_ids=CONVERSATION_CHANNEL_IDS,
+        subjects=SUBJECTS,
         admin_channel_ids=admin_channel_ids,
         client=client,
     )

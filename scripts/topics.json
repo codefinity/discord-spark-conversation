@@ -1,47 +1,47 @@
 [
   {
-    "label": "Icebreakers",
+    "subject": "Psychology",
     "topics": [
-      "What's a small thing that made your week better?",
-      "If you could instantly master one skill, what would it be and why?",
-      "What's the best meal you've ever had, and where was it?",
-      "Which fictional world would you most like to live in for a year?",
-      "What's a hobby you picked up and then dropped? Would you go back to it?",
-      "What did you want to be when you were ten years old?",
-      "What's the most useful thing you own that cost less than $20?",
-      "If you had a free Saturday with no obligations, how would you spend it?",
-      "What's a song you never skip?",
-      "What's a place you've visited that surprised you?"
-    ]
-  },
-  {
-    "label": "Deep talk",
-    "topics": [
-      "What's a belief you held strongly five years ago that you've since changed your mind about?",
-      "What does a good friendship need that people rarely talk about?",
-      "Is it better to be a generalist or a specialist? Why?",
-      "What's a piece of advice you were given that turned out to be wrong?",
-      "What would you do differently if nobody would ever find out about it?",
-      "What's something you're proud of that nobody ever asks you about?",
-      "If you could ask your future self one question, what would it be?",
+      "How do you deal with sadness?",
+      "What helps you calm down when you're anxious or stressed?",
+      "Why do you think first impressions are so hard to change?",
+      "Do you think people can really change their personality as adults?",
+      "Why do we put off things we actually want to do?",
+      "How do you know when you're burned out, and what do you do about it?",
       "What's the hardest lesson you've learned from a failure?",
       "Which habit has changed your life the most?",
-      "When do you feel most like yourself?"
+      "When do you feel most like yourself?",
+      "What does a good friendship need that people rarely talk about?"
     ]
   },
   {
-    "label": "Would you rather",
+    "subject": "Philosophy",
     "topics": [
-      "Would you rather be able to talk to animals or speak every human language?",
-      "Would you rather know how you'll die, or when?",
-      "Would you rather live without music or without movies?",
-      "Would you rather have more time or more money?",
-      "Would you rather explore the deep ocean or outer space?",
-      "Would you rather always be ten minutes early or twenty minutes late?",
-      "Would you rather relive one day of your past or see one day of your future?",
-      "Would you rather never use social media again or never watch another video online?",
-      "Would you rather be famous now and forgotten later, or unknown now and remembered for centuries?",
-      "Would you rather have a rewind button or a pause button for your life?"
+      "What makes a life a good life?",
+      "Do we have free will, or does it only feel that way?",
+      "Is it ever right to break a promise?",
+      "Would you choose to live forever if you could? Why or why not?",
+      "Should we judge people by their intentions or by the results of what they do?",
+      "Is it possible to be completely selfless?",
+      "If every part of a ship is replaced one by one, is it still the same ship?",
+      "What would you do differently if nobody would ever find out about it?",
+      "What's a belief you held strongly five years ago that you've since changed your mind about?",
+      "Is it better to be a generalist or a specialist? Why?"
+    ]
+  },
+  {
+    "subject": "Public Speaking",
+    "topics": [
+      "What makes you nervous about speaking in front of people, and what helps?",
+      "Who is the best speaker you've ever heard, and what made them so good?",
+      "Tell us about a time a talk or presentation went wrong. What did you learn?",
+      "Do you prepare every word, or speak from a few notes? Why?",
+      "How do you win back a room that has stopped listening?",
+      "Is it better to open a talk with a story, a question or a surprising fact?",
+      "How do you handle a question you can't answer in front of an audience?",
+      "What's one habit, like saying \"um\" or speaking too fast, that you'd like to break?",
+      "Is speaking to a few friends harder or easier than speaking to a crowd of strangers?",
+      "If you had five minutes on a stage tomorrow, what would you talk about?"
     ]
   }
 ]

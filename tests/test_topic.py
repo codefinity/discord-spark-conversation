@@ -6,7 +6,13 @@ from bot.core.domain.errors import InvalidTopic, TopicNotPending
 from bot.core.domain.topic import TOPIC_MAX_LENGTH, Topic, TopicStatus, Verdict, clean_text
 
 PENDING = Topic(
-    topic_id=1, guild_id=1, channel_id=10, text="Why?", submitted_by=100, status=TopicStatus.PENDING, reviewed_by=None
+    topic_id=1,
+    guild_id=1,
+    subject="Psychology",
+    text="Why?",
+    submitted_by=100,
+    status=TopicStatus.PENDING,
+    reviewed_by=None,
 )
 
 

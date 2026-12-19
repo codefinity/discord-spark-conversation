@@ -52,18 +52,18 @@ def missing_permissions(channel: discord.TextChannel, needed: dict[str, str] = A
 
 def review_message(card: ReviewCard) -> str:
     """The line above the card, which also shows in notifications."""
-    channel = f"<#{card.topic.channel_id}>"
+    about = f"A topic about **{card.topic.subject}**"
     match card.topic.status:
         case TopicStatus.APPROVED:
-            return f"A topic for {channel} was accepted."
+            return f"{about} was accepted."
         case TopicStatus.REJECTED:
-            return f"A topic for {channel} was rejected."
+            return f"{about} was rejected."
         case _:
-            return f"A topic for {channel} is waiting for review."
+            return f"{about} is waiting for review."
 
 
 def review_embed(card: ReviewCard) -> discord.Embed:
-    """The topic, who suggested it and, once reviewed, who accepted or rejected it."""
+    """The topic, its subject, who suggested it and, once reviewed, who accepted or rejected it."""
     topic = card.topic
     match topic.status:
         case TopicStatus.APPROVED:
@@ -78,10 +78,10 @@ def review_embed(card: ReviewCard) -> discord.Embed:
             colour, reviewed, footer = (
                 discord.Colour.gold(),
                 None,
-                "Accept to add it to the channel's topics, or reject it. A review is final.",
+                "Accept to add it to the subject's topics, or reject it. A review is final.",
             )
     embed = discord.Embed(title="Suggested topic", description=topic.text, colour=colour, timestamp=topic.submitted_at)
-    embed.add_field(name="Channel", value=f"<#{topic.channel_id}>")
+    embed.add_field(name="Subject", value=topic.subject)
     embed.add_field(name="Suggested by", value=f"<@{topic.submitted_by}>")
     if reviewed is not None and topic.reviewed_by is not None:
         embed.add_field(name=reviewed, value=f"<@{topic.reviewed_by}>")
@@ -293,7 +293,7 @@ def check_admin_channels(client: "SparkClient") -> None:
 
     conversation_guilds = {  # server ID -> server
         channel.guild.id: channel.guild
-        for channel in map(client.get_channel, client.conversation_channel_ids)
+        for channel in map(client.get_channel, client.subjects.channel_ids)
         if isinstance(channel, discord.VoiceChannel)
     }
     for guild_id, guild in sorted(conversation_guilds.items()):

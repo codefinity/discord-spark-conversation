@@ -10,12 +10,13 @@ from bot.adapters.driving.discord.ui.messages import report_failure
 from bot.adapters.driving.discord.ui.review import ReviewButton, check_admin_channels
 from bot.adapters.driving.discord.ui.spark import ReactionButton, SparkButton, spark_command
 from bot.adapters.driving.discord.use_cases import DiscordUseCases
+from bot.core.domain.subject import Subjects
 
 log = logging.getLogger(__name__)
 
 
 class SparkClient(discord.Client):
-    def __init__(self, *, conversation_channel_ids: frozenset[int], admin_channel_ids: frozenset[int]) -> None:
+    def __init__(self, *, subjects: Subjects, admin_channel_ids: frozenset[int]) -> None:
         intents = discord.Intents.none()
         intents.guilds = True  # servers and their channels
         # Privileged (turned on in the Developer Portal): every member's roles,
@@ -27,7 +28,8 @@ class SparkClient(discord.Client):
         discord.VoiceClient.warn_nacl = False
         discord.VoiceClient.warn_dave = False
         super().__init__(intents=intents)
-        self.conversation_channel_ids = conversation_channel_ids
+        # The conversation channels, and the subject of each, whose topics it sparks.
+        self.subjects = subjects
         # Where each server's admins review topics (ui/review.py).
         self.admin_channel_ids = admin_channel_ids
         self.tree = app_commands.CommandTree(self)
@@ -61,15 +63,19 @@ class SparkClient(discord.Client):
 
     async def on_ready(self) -> None:
         # Also called after Discord drops the connection and the bot reconnects.
-        for channel_id in sorted(self.conversation_channel_ids):
-            channel = self.get_channel(channel_id)
-            if isinstance(channel, discord.VoiceChannel):
-                log.info("Serving conversation channel %r in %r", channel.name, channel.guild.name)
-            else:
-                log.error(
-                    "Conversation channel %s in CONVERSATION_CHANNEL_IDS is not a voice channel the bot can see",
-                    channel_id,
-                )
+        for subject in self.subjects.names:
+            for channel_id in self.subjects.channels_of(subject):
+                channel = self.get_channel(channel_id)
+                if isinstance(channel, discord.VoiceChannel):
+                    log.info(
+                        "Serving conversation channel %r in %r, subject %r", channel.name, channel.guild.name, subject
+                    )
+                else:
+                    log.error(
+                        "Conversation channel %s of subject %r in SUBJECTS is not a voice channel the bot can see",
+                        channel_id,
+                        subject,
+                    )
         # Where the review cards of suggested topics go.
         check_admin_channels(self)
 

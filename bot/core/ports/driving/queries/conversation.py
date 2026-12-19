@@ -23,7 +23,7 @@ class TopicCard:
 
     topic_id: int
     guild_id: int
-    channel_id: int
+    subject: str
     text: str
     submitted_by: int
     """The Discord user ID of the member who suggested it."""
@@ -33,11 +33,12 @@ class TopicCard:
 
 @dataclass(frozen=True)
 class ConversationChannel:
-    """A voice channel where a member can spark conversations and suggest topics."""
+    """A voice channel where a member can spark conversations and suggest topics, and its subject."""
 
     channel_id: int
     guild_id: int
     name: str
+    subject: str
 
 
 class GetTopicCardUseCase(ABC):
@@ -46,7 +47,7 @@ class GetTopicCardUseCase(ABC):
         """Return the topic's card.
 
         Raises TopicNotFound unless the topic exists, is approved, and the
-        member can see its channel.
+        member can see a channel of its subject in its server.
         """
 
 

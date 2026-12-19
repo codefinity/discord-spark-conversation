@@ -14,15 +14,17 @@ from bot.adapters.driven.sqlalchemy.topic_sparks import SqlAlchemyTopicSparks
 from bot.core.domain.topic import NewTopic, Reaction, Topic, TopicStatus
 
 GUILD_ID = 1234567890123456789  # realistic 19-digit Discord IDs
+OTHER_GUILD_ID = 1234567890123456780
 CHANNEL_ID = 1234567890123456790
 OTHER_CHANNEL_ID = 1234567890123456791
 MEMBER_ID = 1234567890123456792
 OTHER_MEMBER_ID = 1234567890123456793
 ADMIN_ID = 1234567890123456794
+SUBJECT = "Psychology"
 
 
-def new_topic(channel_id=CHANNEL_ID, text="Cats or dogs?"):
-    return NewTopic(guild_id=GUILD_ID, channel_id=channel_id, text=text, submitted_by=MEMBER_ID)
+def new_topic(subject=SUBJECT, text="Cats or dogs?", guild_id=GUILD_ID):
+    return NewTopic(guild_id=guild_id, subject=subject, text=text, submitted_by=MEMBER_ID)
 
 
 def rows(path, sql):
@@ -71,7 +73,7 @@ def test_add_saves_a_pending_topic_with_a_submission_time(tmp_path):
     assert saved == Topic(
         topic_id=first,
         guild_id=GUILD_ID,
-        channel_id=CHANNEL_ID,
+        subject=SUBJECT,
         text="Cats or dogs?",
         submitted_by=MEMBER_ID,
         status=TopicStatus.PENDING,
@@ -109,50 +111,58 @@ def test_save_review_records_the_reviewer_and_time_once(tmp_path):
     assert reviewed_at is not None
 
 
-def test_approved_ids_gives_only_the_channels_approved_topics(tmp_path):
+def test_approved_ids_gives_only_the_subjects_approved_topics_in_the_server(tmp_path):
     async def steps(store):
         await store.topics.add(new_topic())  # pending
         first = await store.topics.add(new_topic())
-        elsewhere = await store.topics.add(new_topic(channel_id=OTHER_CHANNEL_ID))
+        other_subject = await store.topics.add(new_topic(subject="Philosophy"))
+        other_server = await store.topics.add(new_topic(guild_id=OTHER_GUILD_ID))
         second = await store.topics.add(new_topic())
-        for topic_id in (first, elsewhere, second):
+        for topic_id in (first, other_subject, other_server, second):
             await store.approve(topic_id)
-        return [first, second], await store.topics.approved_ids(CHANNEL_ID), await store.topics.approved_ids(404)
+        return (
+            [first, second],
+            await store.topics.approved_ids(guild_id=GUILD_ID, subject=SUBJECT),
+            await store.topics.approved_ids(guild_id=GUILD_ID, subject="Astronomy"),
+        )
 
     expected, approved, none = scenario(tmp_path / "bot.db", steps)
 
     assert (approved, none) == (expected, [])
 
 
-def test_last_sparked_is_the_newest_spark_of_the_channel(tmp_path):
+def test_last_sparked_is_the_newest_spark_in_the_channel(tmp_path):
     path = tmp_path / "bot.db"
 
     async def steps(store):
+        # Both channels have the same subject, so they spark the same topics.
         first = await store.topics.add(new_topic())
         second = await store.topics.add(new_topic())
-        elsewhere = await store.topics.add(new_topic(channel_id=OTHER_CHANNEL_ID))
         before = await store.sparks.last_sparked(CHANNEL_ID)
-        await store.sparks.record_spark(topic_id=second, user_id=MEMBER_ID)
-        await store.sparks.record_spark(topic_id=first, user_id=OTHER_MEMBER_ID)
-        await store.sparks.record_spark(topic_id=elsewhere, user_id=MEMBER_ID)
-        return first, elsewhere, before, await store.sparks.last_sparked(CHANNEL_ID), await store.sparks.last_sparked(
-            OTHER_CHANNEL_ID
+        await store.sparks.record_spark(topic_id=second, channel_id=CHANNEL_ID, user_id=MEMBER_ID)
+        await store.sparks.record_spark(topic_id=first, channel_id=CHANNEL_ID, user_id=OTHER_MEMBER_ID)
+        await store.sparks.record_spark(topic_id=second, channel_id=OTHER_CHANNEL_ID, user_id=MEMBER_ID)
+        return (
+            (first, second),
+            before,
+            await store.sparks.last_sparked(CHANNEL_ID),
+            await store.sparks.last_sparked(OTHER_CHANNEL_ID),
         )
 
-    first, elsewhere, before, here, there = scenario(path, steps)
+    (first, second), before, here, there = scenario(path, steps)
 
-    assert (before, here, there) == (None, first, elsewhere)
-    assert [user for (user,) in rows(path, "SELECT sparked_by FROM topic_sparks ORDER BY id")] == [
-        MEMBER_ID,
-        OTHER_MEMBER_ID,
-        MEMBER_ID,
+    assert (before, here, there) == (None, first, second)
+    assert rows(path, "SELECT channel_id, sparked_by FROM topic_sparks ORDER BY id") == [
+        (CHANNEL_ID, MEMBER_ID),
+        (CHANNEL_ID, OTHER_MEMBER_ID),
+        (OTHER_CHANNEL_ID, MEMBER_ID),
     ]
 
 
 def test_the_database_refuses_a_spark_of_an_unknown_topic(tmp_path):
     async def steps(store):
         with pytest.raises(IntegrityError):
-            await store.sparks.record_spark(topic_id=404, user_id=MEMBER_ID)
+            await store.sparks.record_spark(topic_id=404, channel_id=CHANNEL_ID, user_id=MEMBER_ID)
 
     scenario(tmp_path / "bot.db", steps)
 
@@ -207,6 +217,7 @@ def test_the_database_refuses_a_reaction_to_an_unknown_topic(tmp_path):
         "UPDATE topics SET status = 'approved'",  # a review without a reviewer
         "UPDATE topics SET status = 'maybe'",
         "UPDATE topics SET text = ''",
+        "UPDATE topics SET subject = ''",
     ],
 )
 def test_the_database_refuses_a_topic_that_breaks_its_rules(tmp_path, sql):

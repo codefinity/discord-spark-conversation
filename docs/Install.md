@@ -47,17 +47,17 @@ Then fill in the values, as described in [Configure](Configure.md#5-fill-in-the-
 
 ## 5. Add the starter topics (optional)
 
-`scripts/topics.json` holds 10 topics in each of three groups: **Icebreakers**, **Deep talk** and **Would you rather**. Add a group to a voice channel, already approved, with `--channel LABEL=CHANNEL_ID`:
+`scripts/topics.json` holds 10 topics for each of three subjects: **Psychology**, **Philosophy** and **Public Speaking**. The seed script adds them, already approved, to the subjects of the same name in `SUBJECTS` (ignoring case):
 
 ```sh
-uv run python -m scripts.seed_topics --channel Icebreakers=123456789012345678
-uv run python -m scripts.seed_topics --channel Icebreakers=123456789012345678 --channel "Would you rather"=123456789012345678
+uv run python -m scripts.seed_topics                                       # every subject in SUBJECTS that the file has
+uv run python -m scripts.seed_topics --subject Psychology                  # only Psychology
+uv run python -m scripts.seed_topics --subject Psychology --subject "Public Speaking"
 ```
 
-- Several groups may go to the same channel; only the groups you name are added.
-- The script asks Discord for each channel's server with `DISCORD_TOKEN`, checks that it is a voice channel, and records the bot itself as the topics' submitter and approver. Without a token, pass the server's ID and a Discord user ID instead: `--guild-id <server ID> --author-id <user ID>`.
-- Running it again adds only the topics the channel doesn't have yet. You can add your own file with the same layout: `uv run python -m scripts.seed_topics my-topics.json --channel General=<ID>`.
-- It tells you if a channel isn't in `CONVERSATION_CHANNEL_IDS`.
+- A subject of the file that isn't in `SUBJECTS` is left out, and the script says so. To add those topics to a subject with another name, rename it in a copy of the file.
+- The script asks Discord for the server of each of the subject's channels with `DISCORD_TOKEN`, checks that they are voice channels, and records the bot itself as the topics' submitter and approver. Without a token, pass the server's ID and a Discord user ID instead: `--guild-id <server ID> --author-id <user ID>`.
+- Running it again adds only the topics the subject doesn't have yet. You can add your own file with the same layout, `[{"subject": "...", "topics": ["...", ...]}]`: `uv run python -m scripts.seed_topics my-topics.json`.
 
 ## 6. Run the bot
 
@@ -65,13 +65,13 @@ uv run python -m scripts.seed_topics --channel Icebreakers=123456789012345678 --
 uv run main.py
 ```
 
-The bot logs its progress in the terminal. When it is ready, it logs `Uvicorn running on http://127.0.0.1:8000` for the API, and `Serving conversation channel '<name>' in '<server>'` for each conversation channel.
+The bot logs its progress in the terminal. When it is ready, it logs `Uvicorn running on http://127.0.0.1:8000` for the API, and `Serving conversation channel '<name>' in '<server>', subject '<subject>'` for each conversation channel.
 
 To check that it works:
 
 1. Open one of the conversation voice channels' chat in Discord (the speech-bubble icon next to its name).
 2. Type `/addtopic`. On the card, click **Add Topic**, write a topic in the form and send it, then click **Submit Topic**. Its review card appears in the admin channel: click **Accept**. To accept, you must be an admin: able to see the admin channel, or with Manage Server in that server. You can also do this through the API: open <http://127.0.0.1:8000/docs>, get a token as described in [API](API.md#get-a-token-in-your-browser), and use `POST /topics`, then `POST /topics/{id}/approve`.
-3. In the voice channel's chat, type `/sparkconversation`. The bot posts a topic card for everyone. Click 👍 or 👎, then **New topic**.
+3. In the voice channel's chat, type `/sparkconversation`. The bot posts a topic card of the channel's subject for everyone. Click 👍 or 👎, then **New topic**. If the subject has another channel, `/sparkconversation` there picks among the same topics.
 
 The bot creates its database, `bot.db`, in the project folder, unless `DATABASE_PATH` says otherwise. To stop the bot, press **Ctrl+C**. This stops the API too.
 

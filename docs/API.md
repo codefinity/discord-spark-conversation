@@ -6,11 +6,11 @@ The bot serves a REST API for submitting conversation topics and approving them,
 
 | Caller | Can |
 |---|---|
-| Anyone with a valid token | List the conversation channels they can see. List their own submissions. |
-| A member who can see a conversation channel | Submit topics to it. |
-| An **admin** of the channel's server: a member who can see its admin channel (`ADMIN_CHANNEL_IDS`), or who has **Manage Server** (or Administrator) | List the channel's topics, and approve or reject them. |
+| Anyone with a valid token | List the conversation channels they can see, with their subjects. List their own submissions. |
+| A member who can see a conversation channel | Submit topics for its subject. |
+| An **admin** of the channel's server: a member who can see its admin channel (`ADMIN_CHANNEL_IDS`), or who has **Manage Server** (or Administrator) | List the topics of the channel's subject, and approve or reject them. |
 
-`/sparkconversation` picks a topic only once it is approved. An admin channel that `@everyone` can see makes no one an admin.
+Topics are grouped by subject, such as Psychology. Each conversation channel has one subject (`SUBJECTS` in `.env`), and a subject may have several channels: a topic submitted for one of them can be sparked in all of them, in the same server. `/sparkconversation` picks a topic only once it is approved. An admin channel that `@everyone` can see makes no one an admin.
 
 ## Authentication
 
@@ -70,25 +70,28 @@ Whether the API is up and the bot connected to Discord. Needs no token.
 
 ### GET /channels
 
-The conversation (voice) channels you can see, sorted by name, so you know which `channel_id` to submit to.
+The conversation (voice) channels you can see, sorted by name, with their subjects, so you know which `channel_id` to submit for.
 
 ```json
-[{"id": "123456789012345678", "guild_id": "987654321098765432", "name": "Lounge"}]
+[
+  {"id": "123456789012345678", "guild_id": "987654321098765432", "name": "Calm corner", "subject": "Psychology"},
+  {"id": "234567890123456789", "guild_id": "987654321098765432", "name": "Lounge", "subject": "Psychology"}
+]
 ```
 
 ### POST /topics
 
-Submit a topic for a conversation channel. It starts pending, and its review card appears in the admin channel of the channel's server, as for `/addtopic` (if the server has one).
+Submit a topic for the subject of a conversation channel, as `/addtopic` does in that channel. It starts pending, and its review card appears in the admin channel of the channel's server (if the server has one). Once approved, it can be sparked in every channel of the subject in that server.
 
 ```sh
 curl -X POST http://localhost:8000/topics \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"channel_id": "123456789012345678", "text": "What is a small thing that made your week better?"}'
+  -d '{"channel_id": "123456789012345678", "text": "How do you deal with sadness?"}'
 ```
 
 | Field | Rules |
 |---|---|
-| `channel_id` | A conversation channel you can see. |
+| `channel_id` | A conversation channel you can see. Any channel of the subject will do. |
 | `text` | 1 to 1000 characters. Surrounding spaces are removed; line breaks and Discord Markdown are kept. |
 
 Answers `201 Created`:
@@ -99,15 +102,15 @@ Answers `201 Created`:
 
 ### GET /topics/mine
 
-The topics you submitted, in every channel, oldest first, with their review and how members took them.
+The topics you submitted, of every subject, oldest first, with their review and how members took them.
 
 ```json
 [
   {
     "id": 42,
     "guild_id": "987654321098765432",
-    "channel_id": "123456789012345678",
-    "text": "What is a small thing that made your week better?",
+    "subject": "Psychology",
+    "text": "How do you deal with sadness?",
     "status": "approved",
     "submitted_by": "111111111111111111",
     "submitted_at": "2026-12-19T09:30:00Z",
@@ -120,11 +123,11 @@ The topics you submitted, in every channel, oldest first, with their review and 
 ]
 ```
 
-`sparks` is how many times `/sparkconversation` (or New topic) picked it. `status` is `pending`, `approved` or `rejected`.
+`sparks` is how many times `/sparkconversation` (or New topic) picked it, in any channel of its subject. `status` is `pending`, `approved` or `rejected`.
 
 ### GET /channels/{channel_id}/topics
 
-**Admins only.** A channel's topics, oldest first, in the same form as `/topics/mine`. Add `?status=pending` for the ones waiting for review (or `approved`, `rejected`).
+**Admins only.** The topics of the channel's subject in the channel's server, oldest first, in the same form as `/topics/mine`. Every channel of a subject lists the same topics. Add `?status=pending` for the ones waiting for review (or `approved`, `rejected`).
 
 ```sh
 curl "http://localhost:8000/channels/123456789012345678/topics?status=pending" -H "Authorization: Bearer $TOKEN"
@@ -155,9 +158,9 @@ Refusals have this body:
 | Status | `error` | When |
 |---|---|---|
 | 401 | | No token, or a token Discord doesn't accept for this bot (expired, revoked, no `identify` scope, or another application's). |
-| 403 | `CannotViewChannel` | You submitted to a channel you can't see, or in a server you're not in. |
+| 403 | `CannotViewChannel` | You submitted for a channel you can't see, or in a server you're not in. |
 | 403 | `NotAnAdmin` | You reviewed or listed topics of a server where you aren't an admin. |
-| 404 | `NotAConversationChannel` | The channel isn't a voice channel in `CONVERSATION_CHANNEL_IDS`, or the bot can't see it. |
+| 404 | `NotAConversationChannel` | The channel isn't a voice channel in `SUBJECTS`, or the bot can't see it. |
 | 404 | `TopicNotFound` | No topic has that ID. |
 | 409 | `TopicNotPending` | The topic has already been approved or rejected. |
 | 422 | `InvalidTopic` | The topic is blank or longer than 1000 characters. |

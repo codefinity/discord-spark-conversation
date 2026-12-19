@@ -15,7 +15,7 @@ class SqlAlchemyTopicRepository(TopicRepository):
     async def add(self, topic: NewTopic) -> int:
         row = TopicRow(
             guild_id=topic.guild_id,
-            channel_id=topic.channel_id,
+            subject=topic.subject,
             text=topic.text,
             status=TopicStatus.PENDING.value,
             submitted_by=topic.submitted_by,
@@ -43,10 +43,14 @@ class SqlAlchemyTopicRepository(TopicRepository):
             result = await session.execute(statement)
             return result.rowcount == 1
 
-    async def approved_ids(self, channel_id: int) -> list[int]:
+    async def approved_ids(self, *, guild_id: int, subject: str) -> list[int]:
         statement = (
             select(TopicRow.id)
-            .where(TopicRow.channel_id == channel_id, TopicRow.status == TopicStatus.APPROVED.value)
+            .where(
+                TopicRow.guild_id == guild_id,
+                TopicRow.subject == subject,
+                TopicRow.status == TopicStatus.APPROVED.value,
+            )
             .order_by(TopicRow.id)
         )
         async with self._sessions() as session:
@@ -57,7 +61,7 @@ def _to_topic(row: TopicRow) -> Topic:
     return Topic(
         topic_id=row.id,
         guild_id=row.guild_id,
-        channel_id=row.channel_id,
+        subject=row.subject,
         text=row.text,
         submitted_by=row.submitted_by,
         status=TopicStatus(row.status),

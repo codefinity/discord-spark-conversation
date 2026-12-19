@@ -1,12 +1,14 @@
 """Discord UI for /addtopic: a private card where a member writes a topic, and submits it for review.
 
 /addtopic, in a conversation channel's chat, answers with a card that only the
-member sees (an ephemeral message), with three buttons:
+member sees (an ephemeral message). The topic is for the channel's subject,
+which the card names, so it can be sparked in every channel of that subject.
+The card has three buttons:
 
 - Add Topic opens a pop-up form (a modal) with the topic, filled with what the
   card shows. Sending the form puts the topic on the card, as members will see
-  it. (Discord can't show a text box inside a message, so the typing happens
-  in the pop-up.)
+  it, and the button then reads Edit Topic. (Discord can't show a text box
+  inside a message, so the typing happens in the pop-up.)
 - Submit Topic, once the topic is written, saves it as pending. Its review card
   appears in the admin channel of the server (review.py), and the card says it
   was sent.
@@ -38,6 +40,7 @@ MODAL_TIMEOUT = 60 * 60  # seconds: how long a member has to fill in the form
 FORGET_AFTER = 10_000  # how many submitted cards SentDrafts remembers
 
 ADD_EMOJI = "\N{MEMO}"
+EDIT_LABEL = "Edit Topic"  # Add Topic's label once the card shows a topic
 SUBMIT_EMOJI = "\N{INCOMING ENVELOPE}"
 DISMISSED = "You dismissed this topic. Use `/addtopic` to write another."
 
@@ -85,23 +88,31 @@ async def add_topic_command(interaction: discord.Interaction) -> None:
     channel_id = channel_of(interaction)
     # Check the channel before the member writes their topic, not after.
     # SubmitTopic checks again, with the member's access.
-    if channel_id not in client_of(interaction).conversation_channel_ids:
+    subject = client_of(interaction).subjects.subject_of(channel_id)
+    if subject is None:
         await refuse(interaction, NotAConversationChannel())
         return
     draft = Draft()
     await interaction.response.send_message(
-        card_message(channel_id), embed=card_embed(draft), view=card_view(channel_id, draft), ephemeral=True
+        card_message(subject, draft), embed=card_embed(draft), view=card_view(channel_id, draft), ephemeral=True
     )
 
 
 # --- The card --------------------------------------------------------------------
 
 
-def card_message(channel_id: int) -> str:
-    return (
-        f"Suggest a conversation topic for <#{channel_id}>. Click **Add Topic** to write it, then "
-        "**Submit Topic** to send it to the admins for review. Only you can see this card."
-    )
+def subject_of(interaction: discord.Interaction, channel_id: int) -> str | None:
+    """The subject of the card's channel. None only if SUBJECTS changed since the card was sent."""
+    return client_of(interaction).subjects.subject_of(channel_id)
+
+
+def card_message(subject: str | None, draft: Draft) -> str:
+    about = f" about **{subject}**" if subject is not None else ""
+    if draft.complete:
+        steps = f"Click **Submit Topic** to send it to the admins for review, or **{EDIT_LABEL}** to change it first."
+    else:
+        steps = "Click **Add Topic** to write it, then **Submit Topic** to send it to the admins for review."
+    return f"Suggest a conversation topic{about}. {steps} Only you can see this card."
 
 
 def card_embed(draft: Draft) -> discord.Embed:
@@ -114,18 +125,19 @@ def card_embed(draft: Draft) -> discord.Embed:
 
 
 def card_view(channel_id: int, draft: Draft) -> discord.ui.View:
-    """Add Topic, Submit Topic (once the topic is written) and Dismiss."""
+    """Add Topic (Edit Topic once the topic is written), Submit Topic (enabled then) and Dismiss."""
     view = discord.ui.View(timeout=None)
-    view.add_item(CardButton(channel_id, Action.ADD))
+    view.add_item(CardButton(channel_id, Action.ADD, label=EDIT_LABEL if draft.complete else None))
     view.add_item(CardButton(channel_id, Action.SUBMIT, disabled=not draft.complete))
     view.add_item(CardButton(channel_id, Action.DISMISS))
     return view
 
 
-def sent_message(channel_id: int) -> str:
+def sent_message(subject: str | None) -> str:
+    where = f" in every channel about **{subject}**" if subject is not None else ""
     return (
         "Thanks! Your topic was sent to the admins for review. Once they accept it, "
-        f"`/sparkconversation` can pick it in <#{channel_id}>."
+        f"`/sparkconversation` can pick it{where}."
     )
 
 
@@ -146,13 +158,17 @@ class CardButton(
     discord.ui.DynamicItem[discord.ui.Button],
     template=r"spark:addtopic:(?P<channel_id>[0-9]+):(?P<action>add|submit|dismiss)",
 ):
-    """A button on the /addtopic card. Its custom ID carries the channel the topic is for."""
+    """A button on the /addtopic card. Its custom ID carries the channel the topic is for.
 
-    def __init__(self, channel_id: int, action: Action, *, disabled: bool = False) -> None:
-        label, emoji, style = BUTTONS[action]
+    The label is only what the member sees: Add Topic and Edit Topic are the
+    same button, with the same custom ID, so either works after a restart.
+    """
+
+    def __init__(self, channel_id: int, action: Action, *, disabled: bool = False, label: str | None = None) -> None:
+        default_label, emoji, style = BUTTONS[action]
         super().__init__(
             discord.ui.Button(
-                label=label,
+                label=label or default_label,
                 emoji=emoji,
                 style=style,
                 disabled=disabled,
@@ -212,7 +228,7 @@ class AddTopicModal(discord.ui.Modal, title="Add a conversation topic"):
         try:
             draft = Draft.written(self.text_input.value)
             await interaction.response.edit_message(
-                content=card_message(self.channel_id),
+                content=card_message(subject_of(interaction, self.channel_id), draft),
                 embed=card_embed(draft),
                 view=card_view(self.channel_id, draft),
             )
@@ -268,4 +284,6 @@ async def submit(interaction: discord.Interaction, channel_id: int) -> None:
     except BaseException:
         sent_drafts.release(message.id)
         raise
-    await interaction.edit_original_response(content=sent_message(channel_id), embed=sent_embed(draft), view=None)
+    await interaction.edit_original_response(
+        content=sent_message(subject_of(interaction, channel_id)), embed=sent_embed(draft), view=None
+    )

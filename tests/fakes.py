@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from bot.core.domain.subject import Subjects
 from bot.core.domain.topic import NewTopic, Reaction, Topic, TopicStatus
 from bot.core.ports.driven.chat_platform import NO_ACCESS, ChannelInfo, ChannelKind, ChatPlatform, MemberAccess
 from bot.core.ports.driven.topic_reactions import TopicReactions
@@ -16,16 +17,25 @@ VOICE, TEXT = ChannelKind.VOICE, ChannelKind.TEXT
 
 GUILD_ID = 1
 OTHER_GUILD_ID = 2
-CHANNEL_ID = 10  # a conversation (voice) channel everyone can see
-OTHER_CHANNEL_ID = 11  # another conversation channel in the same server
-HIDDEN_CHANNEL_ID = 12  # a conversation channel MEMBER and OTHER_MEMBER cannot see
-GONE_CHANNEL_ID = 13  # in CONVERSATION_CHANNEL_IDS, but the bot cannot see it (deleted)
-LISTED_TEXT_CHANNEL_ID = 14  # in CONVERSATION_CHANNEL_IDS by mistake: a text channel
+CHANNEL_ID = 10  # a conversation (voice) channel about PSYCHOLOGY that everyone can see
+OTHER_CHANNEL_ID = 11  # a conversation channel about PHILOSOPHY in the same server
+HIDDEN_CHANNEL_ID = 12  # the only channel about STAFF_TALK: MEMBER and OTHER_MEMBER cannot see it
+GONE_CHANNEL_ID = 13  # about PSYCHOLOGY in SUBJECTS, but the bot cannot see it (deleted)
+LISTED_TEXT_CHANNEL_ID = 14  # about PSYCHOLOGY in SUBJECTS by mistake: a text channel
+SAME_SUBJECT_CHANNEL_ID = 15  # a second conversation channel about PSYCHOLOGY in the same server
 PLAIN_VOICE_CHANNEL_ID = 20  # a voice channel that is not a conversation channel
 TEXT_CHANNEL_ID = 21  # a text channel, such as #general
-ELSEWHERE_CHANNEL_ID = 30  # a conversation channel in OTHER_GUILD
-CONVERSATION_CHANNEL_IDS = frozenset(
-    {CHANNEL_ID, OTHER_CHANNEL_ID, HIDDEN_CHANNEL_ID, GONE_CHANNEL_ID, LISTED_TEXT_CHANNEL_ID, ELSEWHERE_CHANNEL_ID}
+ELSEWHERE_CHANNEL_ID = 30  # a conversation channel about PSYCHOLOGY in OTHER_GUILD
+
+PSYCHOLOGY = "Psychology"
+PHILOSOPHY = "Philosophy"
+STAFF_TALK = "Staff talk"
+SUBJECTS = Subjects(
+    {
+        PSYCHOLOGY: [CHANNEL_ID, SAME_SUBJECT_CHANNEL_ID, GONE_CHANNEL_ID, LISTED_TEXT_CHANNEL_ID, ELSEWHERE_CHANNEL_ID],
+        PHILOSOPHY: [OTHER_CHANNEL_ID],
+        STAFF_TALK: [HIDDEN_CHANNEL_ID],
+    }
 )
 ADMIN_CHANNEL_ID = 40  # GUILD's admin channel: only ADMIN (and the bot) can see it
 ELSEWHERE_ADMIN_CHANNEL_ID = 41  # OTHER_GUILD's admin channel: only OTHER_ADMIN can see it
@@ -51,6 +61,9 @@ class FakeChatPlatform(ChatPlatform):
             CHANNEL_ID: ChannelInfo(CHANNEL_ID, GUILD_ID, "Lounge", VOICE, everyone_can_view=True),
             OTHER_CHANNEL_ID: ChannelInfo(OTHER_CHANNEL_ID, GUILD_ID, "games night", VOICE, everyone_can_view=True),
             HIDDEN_CHANNEL_ID: ChannelInfo(HIDDEN_CHANNEL_ID, GUILD_ID, "staff-room", VOICE, everyone_can_view=False),
+            SAME_SUBJECT_CHANNEL_ID: ChannelInfo(
+                SAME_SUBJECT_CHANNEL_ID, GUILD_ID, "Calm corner", VOICE, everyone_can_view=True
+            ),
             LISTED_TEXT_CHANNEL_ID: ChannelInfo(LISTED_TEXT_CHANNEL_ID, GUILD_ID, "chat", TEXT, everyone_can_view=True),
             PLAIN_VOICE_CHANNEL_ID: ChannelInfo(PLAIN_VOICE_CHANNEL_ID, GUILD_ID, "music", VOICE, everyone_can_view=True),
             TEXT_CHANNEL_ID: ChannelInfo(TEXT_CHANNEL_ID, GUILD_ID, "general", TEXT, everyone_can_view=True),
@@ -79,7 +92,7 @@ class FakeChatPlatform(ChatPlatform):
     async def member_access(self, *, guild_id, channel_id, user_id):
         if user_id not in self.members.get(guild_id, set()):
             return NO_ACCESS
-        channel = self.channels.get(channel_id)
+        channel = self.channels.get(channel_id) if channel_id is not None else None
         return MemberAccess(
             can_view_channel=(
                 channel is not None
@@ -96,7 +109,7 @@ class FakeStore(TopicRepository, TopicSparks, TopicReactions, TopicReader):
 
     def __init__(self) -> None:
         self.topics: dict[int, Topic] = {}
-        self.sparks: list[tuple[int, int]] = []  # (topic ID, user ID), oldest first
+        self.sparks: list[tuple[int, int, int]] = []  # (topic ID, channel ID, user ID), oldest first
         self.reactions: dict[tuple[int, int], Reaction] = {}  # (user ID, topic ID) -> reaction
         # Let a test act just before a step, as another request would.
         self.before_save_review: Callable[[Topic], None] = lambda topic: None
@@ -109,7 +122,7 @@ class FakeStore(TopicRepository, TopicSparks, TopicReactions, TopicReader):
         self.topics[self._last_id] = Topic(
             topic_id=self._last_id,
             guild_id=topic.guild_id,
-            channel_id=topic.channel_id,
+            subject=topic.subject,
             text=topic.text,
             submitted_by=topic.submitted_by,
             status=TopicStatus.PENDING,
@@ -127,20 +140,20 @@ class FakeStore(TopicRepository, TopicSparks, TopicReactions, TopicReader):
         self.topics[topic.topic_id] = topic
         return True
 
-    async def approved_ids(self, channel_id):
+    async def approved_ids(self, *, guild_id, subject):
         return [
             topic_id
             for topic_id, topic in sorted(self.topics.items())
-            if topic.channel_id == channel_id and topic.status is TopicStatus.APPROVED
+            if (topic.guild_id, topic.subject, topic.status) == (guild_id, subject, TopicStatus.APPROVED)
         ]
 
-    async def record_spark(self, *, topic_id, user_id):
+    async def record_spark(self, *, topic_id, channel_id, user_id):
         assert topic_id in self.topics, "the database refuses a spark of a topic that doesn't exist"
-        self.sparks.append((topic_id, user_id))
+        self.sparks.append((topic_id, channel_id, user_id))
 
     async def last_sparked(self, channel_id):
-        for topic_id, _ in reversed(self.sparks):
-            if self.topics[topic_id].channel_id == channel_id:
+        for topic_id, sparked_in, _ in reversed(self.sparks):
+            if sparked_in == channel_id:
                 return topic_id
         return None
 
@@ -162,7 +175,7 @@ class FakeStore(TopicRepository, TopicSparks, TopicReactions, TopicReader):
         return TopicCard(
             topic_id=topic_id,
             guild_id=topic.guild_id,
-            channel_id=topic.channel_id,
+            subject=topic.subject,
             text=topic.text,
             submitted_by=topic.submitted_by,
             likes=likes,
@@ -173,11 +186,11 @@ class FakeStore(TopicRepository, TopicSparks, TopicReactions, TopicReader):
         topic = self.topics.get(topic_id)
         return self._summary(topic) if topic is not None else None
 
-    async def list_for_channel(self, channel_id, status=None):
+    async def list_for_subject(self, *, guild_id, subject, status=None):
         return [
             self._summary(topic)
             for _, topic in sorted(self.topics.items())
-            if topic.channel_id == channel_id and (status is None or topic.status is status)
+            if (topic.guild_id, topic.subject) == (guild_id, subject) and (status is None or topic.status is status)
         ]
 
     async def list_submitted_by(self, user_id):
@@ -188,14 +201,14 @@ class FakeStore(TopicRepository, TopicSparks, TopicReactions, TopicReader):
         return TopicSummary(
             topic_id=topic.topic_id,
             guild_id=topic.guild_id,
-            channel_id=topic.channel_id,
+            subject=topic.subject,
             text=topic.text,
             status=topic.status,
             submitted_by=topic.submitted_by,
             submitted_at=SUBMITTED_AT,
             reviewed_by=topic.reviewed_by,
             reviewed_at=REVIEWED_AT if topic.reviewed_by is not None else None,
-            sparks=sum(1 for t, _ in self.sparks if t == topic.topic_id),
+            sparks=sum(1 for t, _, _ in self.sparks if t == topic.topic_id),
             likes=likes,
             dislikes=dislikes,
         )
@@ -204,7 +217,7 @@ class FakeStore(TopicRepository, TopicSparks, TopicReactions, TopicReader):
 def add_topic(
     store: FakeStore,
     *,
-    channel_id: int = CHANNEL_ID,
+    subject: str = PSYCHOLOGY,
     status: TopicStatus = TopicStatus.APPROVED,
     text: str = "What's a small thing that made your week better?",
     submitted_by: int = OTHER_MEMBER_ID,
@@ -216,7 +229,7 @@ def add_topic(
     store.topics[topic_id] = Topic(
         topic_id=topic_id,
         guild_id=guild_id,
-        channel_id=channel_id,
+        subject=subject,
         text=text,
         submitted_by=submitted_by,
         status=status,

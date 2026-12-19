@@ -1,6 +1,5 @@
-"""The seed script: the shipped topics, adding them approved, and looking up IDs in Discord."""
+"""The seed script: the shipped topics, choosing them by subject, adding them approved, and looking up IDs in Discord."""
 
-import argparse
 import asyncio
 import json
 
@@ -8,91 +7,113 @@ import httpx
 import pytest
 
 from bot.adapters.driven.sqlite.topic_reader import SqliteTopicReader
+from bot.core.domain.subject import Subjects
 from bot.core.domain.topic import TopicStatus
 from scripts.seed_topics import (
     DEFAULT_FILE,
     SeedError,
-    assign_channels,
+    SeedGroup,
+    SeedTarget,
+    choose_groups,
     load_seed_file,
-    parse_channel_option,
     resolve_ids,
     seed,
+    targets_for,
 )
 
 LOUNGE_ID = 1583410980711305226
-GAMES_ID = 1583411250690523136
+CALM_ID = 1583410980711305227
+STAGE_ID = 1583411250690523136
 GUILD_ID = 1234567890123456789
+OTHER_GUILD_ID = 1234567890123456780
 BOT_ID = 1111111111111111111
 
+SUBJECTS = Subjects({"Psychology": [LOUNGE_ID, CALM_ID], "public speaking": [STAGE_ID]})
 
-def read_channel(path, channel_id):
+
+def read_subject(path, subject, guild_id=GUILD_ID):
     async def run():
         reader = await SqliteTopicReader.open(path)
         try:
-            return await reader.list_for_channel(channel_id)
+            return await reader.list_for_subject(guild_id=guild_id, subject=subject)
         finally:
             await reader.close()
 
     return asyncio.run(run())
 
 
-def test_the_shipped_file_has_ten_valid_topics_for_each_label():
+def test_the_shipped_file_has_ten_valid_topics_for_each_subject():
     groups = load_seed_file(DEFAULT_FILE)
 
-    assert [(group.label, len(group.topics)) for group in groups] == [
-        ("Icebreakers", 10),
-        ("Deep talk", 10),
-        ("Would you rather", 10),
+    assert [(group.subject, len(group.topics)) for group in groups] == [
+        ("Psychology", 10),
+        ("Philosophy", 10),
+        ("Public Speaking", 10),
     ]
+    assert "How do you deal with sadness?" in groups[0].topics
 
 
-def test_labels_are_assigned_to_channels_ignoring_case():
-    groups = load_seed_file(DEFAULT_FILE)
+def test_every_subject_in_subjects_that_the_file_has_is_chosen_named_as_in_subjects():
+    groups, left_out = choose_groups(load_seed_file(DEFAULT_FILE), SUBJECTS)
 
-    channels = assign_channels(groups, [("icebreakers", LOUNGE_ID), ("Would You Rather", LOUNGE_ID), ("Deep talk", GAMES_ID)])
+    assert [(group.subject, len(group.topics)) for group in groups] == [("Psychology", 10), ("public speaking", 10)]
+    assert left_out == ["Philosophy"]
 
-    assert [(c.label, c.channel_id, len(c.topics)) for c in channels] == [
-        ("Icebreakers", LOUNGE_ID, 10),
-        ("Would you rather", LOUNGE_ID, 10),
-        ("Deep talk", GAMES_ID, 10),
+
+def test_only_the_subjects_named_are_chosen_ignoring_case():
+    groups, left_out = choose_groups(load_seed_file(DEFAULT_FILE), SUBJECTS, ["PUBLIC SPEAKING"])
+
+    assert ([group.subject for group in groups], left_out) == (["public speaking"], [])
+
+
+@pytest.mark.parametrize(
+    ("only", "message"),
+    [
+        (["Music"], "The file has no topics about 'Music'. Its subjects are: Psychology, Philosophy"),
+        (["Philosophy"], "'Philosophy' is not a subject in SUBJECTS: Psychology, public speaking"),
+    ],
+)
+def test_a_subject_named_must_be_in_the_file_and_in_subjects(only, message):
+    with pytest.raises(SeedError, match=message):
+        choose_groups(load_seed_file(DEFAULT_FILE), SUBJECTS, only)
+
+
+def test_a_file_without_any_subject_in_subjects_is_refused():
+    with pytest.raises(SeedError, match="None of the file's subjects"):
+        choose_groups(load_seed_file(DEFAULT_FILE), Subjects({"Astronomy": [LOUNGE_ID]}))
+
+
+def test_a_subject_with_channels_in_two_servers_is_seeded_in_each():
+    group = SeedGroup(subject="Psychology", topics=("Why?",))
+    guild_of = {LOUNGE_ID: GUILD_ID, CALM_ID: OTHER_GUILD_ID}
+
+    assert targets_for([group], SUBJECTS, guild_of) == [
+        SeedTarget(subject="Psychology", guild_id=OTHER_GUILD_ID, topics=("Why?",)),
+        SeedTarget(subject="Psychology", guild_id=GUILD_ID, topics=("Why?",)),
     ]
-
-
-def test_an_unknown_label_is_refused():
-    with pytest.raises(SeedError, match="no topics labelled 'Music'. Its labels are: Icebreakers, Deep talk"):
-        assign_channels(load_seed_file(DEFAULT_FILE), [("Music", LOUNGE_ID)])
-
-
-@pytest.mark.parametrize("raw", ["Icebreakers", "=123", "Icebreakers=abc", "Icebreakers="])
-def test_a_channel_option_needs_a_label_and_an_id(raw):
-    with pytest.raises(argparse.ArgumentTypeError):
-        parse_channel_option(raw)
-
-
-def test_a_channel_option_may_have_spaces_in_its_label():
-    assert parse_channel_option(" Deep talk =123") == ("Deep talk", 123)
 
 
 def test_seeding_adds_approved_topics_once(tmp_path):
     path = tmp_path / "bot.db"
-    channels = assign_channels(load_seed_file(DEFAULT_FILE), [("Icebreakers", LOUNGE_ID), ("Deep talk", LOUNGE_ID)])
-    guild_of = {LOUNGE_ID: GUILD_ID}
+    groups, _ = choose_groups(load_seed_file(DEFAULT_FILE), SUBJECTS)
+    targets = targets_for(groups, SUBJECTS, {LOUNGE_ID: GUILD_ID, CALM_ID: GUILD_ID, STAGE_ID: GUILD_ID})
 
-    first = asyncio.run(seed(path, channels, guild_of=guild_of, author_id=BOT_ID))
-    again = asyncio.run(seed(path, channels, guild_of=guild_of, author_id=BOT_ID))
+    first = asyncio.run(seed(path, targets, author_id=BOT_ID))
+    again = asyncio.run(seed(path, targets, author_id=BOT_ID))
 
     assert (first, again) == ([10, 10], [0, 0])
-    topics = read_channel(path, LOUNGE_ID)
-    assert len(topics) == 20
+    topics = read_subject(path, "Psychology")
+    assert len(topics) == 10
     assert {(t.status, t.submitted_by, t.reviewed_by, t.guild_id) for t in topics} == {
         (TopicStatus.APPROVED, BOT_ID, BOT_ID, GUILD_ID)
     }
+    assert len(read_subject(path, "public speaking")) == 10
 
 
 def test_a_file_with_a_blank_or_repeated_topic_is_refused(tmp_path):
     for topics, message in [([" "], "must be 1 to 1000"), (["Same?", " Same? "], "two topics are the same")]:
         path = tmp_path / "topics.json"
-        path.write_text(json.dumps([{"label": "Mine", "topics": topics}]), encoding="utf-8")
+        path.write_text(json.dumps([{"subject": "Mine", "topics": topics}]), encoding="utf-8")
         with pytest.raises(SeedError, match=message):
             load_seed_file(path)
 

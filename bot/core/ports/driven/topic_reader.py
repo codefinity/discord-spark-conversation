@@ -25,9 +25,11 @@ class TopicReader(ABC):
         """Return the topic with its review, sparks and reactions, or None if there is no such topic."""
 
     @abstractmethod
-    async def list_for_channel(self, channel_id: int, status: TopicStatus | None = None) -> list[TopicSummary]:
-        """Return the channel's topics, with that status if one is given, oldest first."""
+    async def list_for_subject(
+        self, *, guild_id: int, subject: str, status: TopicStatus | None = None
+    ) -> list[TopicSummary]:
+        """Return the subject's topics in the server, with that status if one is given, oldest first."""
 
     @abstractmethod
     async def list_submitted_by(self, user_id: int) -> list[TopicSummary]:
-        """Return the topics the user submitted, in every channel, oldest first."""
+        """Return the topics the user submitted, of every subject, oldest first."""

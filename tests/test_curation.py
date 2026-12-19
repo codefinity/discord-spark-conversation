@@ -26,7 +26,6 @@ from tests.fakes import (
     ADMIN_CHANNEL_IDS,
     ADMIN_ID,
     CHANNEL_ID,
-    CONVERSATION_CHANNEL_IDS,
     ELSEWHERE_ADMIN_CHANNEL_ID,
     ELSEWHERE_CHANNEL_ID,
     GONE_CHANNEL_ID,
@@ -40,15 +39,19 @@ from tests.fakes import (
     OTHER_GUILD_ID,
     OTHER_MANAGER_ID,
     OTHER_MEMBER_ID,
+    PHILOSOPHY,
     PLAIN_VOICE_CHANNEL_ID,
+    PSYCHOLOGY,
+    SAME_SUBJECT_CHANNEL_ID,
     STRANGER_ID,
+    SUBJECTS,
     TEXT_CHANNEL_ID,
     add_topic,
 )
 
 
 def submit(platform, store, *, actor_id=MEMBER_ID, channel_id=CHANNEL_ID, text="Cats or dogs?"):
-    use_case = SubmitTopic(platform=platform, topics=store, conversation_channel_ids=CONVERSATION_CHANNEL_IDS)
+    use_case = SubmitTopic(platform=platform, topics=store, subjects=SUBJECTS)
     return asyncio.run(use_case.execute(SubmitTopicRequest(actor_id=actor_id, channel_id=channel_id, text=text)))
 
 
@@ -58,12 +61,7 @@ def review(platform, store, topic_id, verdict=Verdict.APPROVE, *, actor_id=MANAG
 
 
 def list_channel(platform, store, *, actor_id=MANAGER_ID, channel_id=CHANNEL_ID, status=None):
-    use_case = ListChannelTopics(
-        platform=platform,
-        reader=store,
-        conversation_channel_ids=CONVERSATION_CHANNEL_IDS,
-        admin_channel_ids=ADMIN_CHANNEL_IDS,
-    )
+    use_case = ListChannelTopics(platform=platform, reader=store, subjects=SUBJECTS, admin_channel_ids=ADMIN_CHANNEL_IDS)
     request = ListChannelTopicsRequest(actor_id=actor_id, channel_id=channel_id, status=status)
     return asyncio.run(use_case.execute(request))
 
@@ -90,7 +88,7 @@ def test_a_submitted_topic_waits_for_review(platform, store):
     assert store.topics[topic_id] == Topic(
         topic_id=topic_id,
         guild_id=GUILD_ID,
-        channel_id=CHANNEL_ID,
+        subject=PSYCHOLOGY,
         text="Would you rather:\n- fly\n- be invisible",
         submitted_by=MEMBER_ID,
         status=TopicStatus.PENDING,
@@ -98,9 +96,17 @@ def test_a_submitted_topic_waits_for_review(platform, store):
     )
 
 
-def test_a_topic_is_saved_with_its_channels_server(platform, store):
-    topic_id = submit(platform, store, channel_id=ELSEWHERE_CHANNEL_ID)
-    assert store.topics[topic_id].guild_id == OTHER_GUILD_ID
+@pytest.mark.parametrize(
+    ("channel_id", "subject", "guild_id"),
+    [
+        (SAME_SUBJECT_CHANNEL_ID, PSYCHOLOGY, GUILD_ID),
+        (OTHER_CHANNEL_ID, PHILOSOPHY, GUILD_ID),
+        (ELSEWHERE_CHANNEL_ID, PSYCHOLOGY, OTHER_GUILD_ID),
+    ],
+)
+def test_a_topic_is_for_the_subject_of_its_channel_in_its_server(platform, store, channel_id, subject, guild_id):
+    topic_id = submit(platform, store, channel_id=channel_id)
+    assert (store.topics[topic_id].subject, store.topics[topic_id].guild_id) == (subject, guild_id)
 
 
 @pytest.mark.parametrize(
@@ -165,9 +171,9 @@ def test_without_an_admin_channel_only_members_who_manage_the_server_review(plat
     review(platform, store, topic_id, actor_id=MANAGER_ID, admin_channel_ids=frozenset())
 
 
-def test_the_topics_server_decides_even_if_its_channel_is_gone(platform, store):
+def test_the_topics_server_decides_even_if_its_subjects_channels_are_gone(platform, store):
     topic_id = submit(platform, store)
-    del platform.channels[CHANNEL_ID]
+    del platform.channels[CHANNEL_ID], platform.channels[SAME_SUBJECT_CHANNEL_ID]
 
     review(platform, store, topic_id, actor_id=ADMIN_ID)
 
@@ -253,12 +259,14 @@ def test_a_voice_channel_cannot_be_an_admin_channel(platform, store):
 # --- ListChannelTopics and ListMyTopics ---------------------------------------
 
 
-def test_an_admin_lists_a_channels_topics_by_status(platform, store):
+def test_an_admin_lists_the_topics_of_a_channels_subject_by_status(platform, store):
     pending = add_topic(store, status=TopicStatus.PENDING)
     approved = add_topic(store)
-    add_topic(store, channel_id=OTHER_CHANNEL_ID, status=TopicStatus.PENDING)
+    add_topic(store, subject=PHILOSOPHY, status=TopicStatus.PENDING)
+    add_topic(store, guild_id=OTHER_GUILD_ID, status=TopicStatus.PENDING)
 
     assert ids(list_channel(platform, store)) == [pending, approved]
+    assert ids(list_channel(platform, store, channel_id=SAME_SUBJECT_CHANNEL_ID)) == [pending, approved]
     assert ids(list_channel(platform, store, status=TopicStatus.PENDING, actor_id=ADMIN_ID)) == [pending]
 
 
@@ -272,9 +280,10 @@ def test_listing_a_channel_that_is_not_a_conversation_channel_is_refused(platfor
         list_channel(platform, store, channel_id=TEXT_CHANNEL_ID)
 
 
-def test_a_member_lists_the_topics_they_submitted_in_every_channel(platform, store):
+def test_a_member_lists_the_topics_they_submitted_of_every_subject(platform, store):
     mine = submit(platform, store)
     submit(platform, store, actor_id=OTHER_MEMBER_ID)
+    mine_on_philosophy = submit(platform, store, channel_id=OTHER_CHANNEL_ID)
     mine_elsewhere = submit(platform, store, channel_id=ELSEWHERE_CHANNEL_ID)
 
-    assert ids(list_mine(store)) == [mine, mine_elsewhere]
+    assert ids(list_mine(store)) == [mine, mine_on_philosophy, mine_elsewhere]

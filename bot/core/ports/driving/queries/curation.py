@@ -11,6 +11,7 @@ from bot.core.domain.topic import TopicStatus
 class ListChannelTopicsRequest:
     actor_id: int
     channel_id: int
+    """A conversation channel: its subject's topics in its server are listed."""
     status: TopicStatus | None = None
     """Only the topics with this status, or all of them if None."""
 
@@ -32,7 +33,7 @@ class TopicSummary:
 
     topic_id: int
     guild_id: int
-    channel_id: int
+    subject: str
     text: str
     status: TopicStatus
     submitted_by: int
@@ -57,7 +58,7 @@ class ReviewCard:
 class ListChannelTopicsUseCase(ABC):
     @abstractmethod
     async def execute(self, request: ListChannelTopicsRequest) -> list[TopicSummary]:
-        """Return the channel's topics, oldest first, for an admin.
+        """Return the topics of the channel's subject in its server, oldest first, for an admin.
 
         Raises NotAConversationChannel, and NotAnAdmin unless the member is an
         admin of the channel's server (can see its admin channel, or has

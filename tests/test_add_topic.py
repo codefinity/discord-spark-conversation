@@ -21,7 +21,16 @@ from bot.adapters.driving.discord.ui.messages import explain
 from bot.core.domain.errors import CannotViewChannel, NotAConversationChannel
 from bot.core.domain.topic import TOPIC_MAX_LENGTH, TopicStatus
 from tests.discord_fakes import FakeInteraction, FakeMessage, FakeTextChannel, connect
-from tests.fakes import ADMIN_CHANNEL_ID, CHANNEL_ID, GUILD_ID, HIDDEN_CHANNEL_ID, MEMBER_ID, TEXT_CHANNEL_ID
+from tests.fakes import (
+    ADMIN_CHANNEL_ID,
+    CHANNEL_ID,
+    GUILD_ID,
+    HIDDEN_CHANNEL_ID,
+    MEMBER_ID,
+    OTHER_CHANNEL_ID,
+    PSYCHOLOGY,
+    TEXT_CHANNEL_ID,
+)
 
 DRAFT = Draft(text="Would you rather:\n- fly\n- be invisible")
 
@@ -71,7 +80,7 @@ def test_add_topic_shows_a_private_card_with_add_topic_submit_topic_and_dismiss(
     [(content, options)] = use_add_topic(connect(platform, store)).response.sent
 
     assert options["ephemeral"] is True
-    assert f"<#{CHANNEL_ID}>" in content
+    assert "Suggest a conversation topic about **Psychology**." in content
     embed = options["embed"]
     assert embed.description is None
     assert [(field.name, field.value) for field in embed.fields] == [("Still to write", "The topic: click **Add Topic**.")]
@@ -86,6 +95,12 @@ def test_add_topic_shows_a_private_card_with_add_topic_submit_topic_and_dismiss(
     ]
     assert found[Action.SUBMIT].item.disabled is True  # Nothing to submit yet.
     assert store.topics == {}
+
+
+def test_the_card_names_the_subject_of_its_channel(platform, store):
+    [(content, _)] = use_add_topic(connect(platform, store), OTHER_CHANNEL_ID).response.sent
+
+    assert "about **Philosophy**" in content
 
 
 # --- Add Topic: the pop-up form ------------------------------------------------
@@ -122,11 +137,37 @@ def test_sending_the_form_puts_the_topic_on_the_card_and_saves_nothing_yet(platf
     assert store.topics == {}
 
 
+def test_once_the_topic_is_written_add_topic_reads_edit_topic(platform, store):
+    edited = send_form(connect(platform, store), card(), "Mountains or sea?").response.edited
+
+    found = buttons(edited["view"])
+    assert [(action, button.item.label) for action, button in found.items()] == [
+        (Action.ADD, "Edit Topic"),
+        (Action.SUBMIT, "Submit Topic"),
+        (Action.DISMISS, "Dismiss"),
+    ]
+    # The same button as Add Topic: the same custom ID, so the same handler.
+    assert found[Action.ADD].custom_id == f"spark:addtopic:{CHANNEL_ID}:add"
+    assert "**Edit Topic** to change it" in edited["content"]
+    assert "**Add Topic**" not in edited["content"]
+
+
+def test_edit_topic_opens_the_form_with_the_topic(platform, store):
+    client = connect(platform, store)
+    edited = send_form(client, card(), "Mountains or sea?").response.edited
+    message = FakeMessage(5000, embeds=[edited["embed"]])
+
+    modal = click(client, Action.ADD, message).response.modal
+
+    assert modal.text_input.default == "Mountains or sea?"
+
+
 def test_a_topic_of_only_spaces_stays_to_write(platform, store):
     edited = send_form(connect(platform, store), card(), "   ").response.edited
 
     assert edited["embed"].description is None
     assert buttons(edited["view"])[Action.SUBMIT].item.disabled is True
+    assert buttons(edited["view"])[Action.ADD].item.label == "Add Topic"
 
 
 # --- Submit Topic and Dismiss --------------------------------------------------
@@ -139,12 +180,13 @@ def test_submit_topic_saves_the_topic_and_posts_its_review_card(platform, store)
     interaction = click(client, Action.SUBMIT, card(DRAFT))
 
     [topic] = store.topics.values()
-    assert (topic.guild_id, topic.channel_id, topic.submitted_by) == (GUILD_ID, CHANNEL_ID, MEMBER_ID)
+    assert (topic.guild_id, topic.subject, topic.submitted_by) == (GUILD_ID, PSYCHOLOGY, MEMBER_ID)
     assert (topic.text, topic.status) == (DRAFT.text, TopicStatus.PENDING)
     [review_card] = admins.sent
     assert review_card.embed.description == DRAFT.text
     [edit] = interaction.edits
-    assert (edit["content"], edit["view"]) == (sent_message(CHANNEL_ID), None)  # No more buttons.
+    assert (edit["content"], edit["view"]) == (sent_message(PSYCHOLOGY), None)  # No more buttons.
+    assert "in every channel about **Psychology**" in edit["content"]
     assert (edit["embed"].description, edit["embed"].colour) == (DRAFT.text, discord.Colour.green())
     assert interaction.followup.sent == []
 

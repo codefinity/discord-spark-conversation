@@ -21,10 +21,11 @@ from bot.core.domain.errors import DomainError, TopicNotPending
 from bot.core.domain.topic import Reaction, TopicStatus
 from bot.core.ports.driving.queries.conversation import TopicCard
 
+CHANNEL_ID = 1234567890123456789
 CARD = TopicCard(
     topic_id=7,
     guild_id=1,
-    channel_id=1234567890123456789,
+    subject="Psychology",
     text="Mountains or sea?",
     submitted_by=987654321098765432,
     likes=3,
@@ -58,17 +59,20 @@ def test_a_reaction_button_carries_its_topic_and_reaction(reaction):
     assert (button.topic_id, button.reaction) == (7, reaction)
 
 
-def test_the_card_shows_the_topic_and_who_suggested_it():
+def test_the_card_shows_the_topic_its_subject_and_who_suggested_it():
     embed = topic_embed(CARD)
 
     assert embed.description == "Mountains or sea?"
     assert "talk about" in embed.title
-    assert [(field.name, field.value) for field in embed.fields] == [("Suggested by", "<@987654321098765432>")]
+    assert [(field.name, field.value) for field in embed.fields] == [
+        ("Subject", "Psychology"),
+        ("Suggested by", "<@987654321098765432>"),
+    ]
     assert "New topic" in embed.footer.text
 
 
 def test_the_card_has_like_and_dislike_icons_with_their_counts_and_a_new_topic_button():
-    like, dislike, new_topic = topic_view(CARD).children
+    like, dislike, new_topic = topic_view(CARD, CHANNEL_ID).children
 
     assert (str(like.item.emoji), like.item.label, like.custom_id) == ("\N{THUMBS UP SIGN}", "3", "spark:react:7:like")
     assert (str(dislike.item.emoji), dislike.item.label, dislike.custom_id) == (
@@ -76,7 +80,7 @@ def test_the_card_has_like_and_dislike_icons_with_their_counts_and_a_new_topic_b
         "1",
         "spark:react:7:dislike",
     )
-    assert (new_topic.item.label, new_topic.custom_id) == ("New topic", f"spark:new:{CARD.channel_id}")
+    assert (new_topic.item.label, new_topic.custom_id) == ("New topic", f"spark:new:{CHANNEL_ID}")
 
 
 def domain_errors():

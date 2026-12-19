@@ -20,11 +20,7 @@ class GetReviewCard(GetReviewCardUseCase):
         # The submitter, to post the card, or an admin, to redraw it after a
         # review. Anyone else need not know the topic exists.
         if request.actor_id != topic.submitted_by and not await is_admin(
-            self._platform,
-            self._admin_channel_ids,
-            guild_id=topic.guild_id,
-            channel_id=topic.channel_id,
-            user_id=request.actor_id,
+            self._platform, self._admin_channel_ids, guild_id=topic.guild_id, user_id=request.actor_id
         ):
             raise TopicNotFound
         admins = await admin_channel(self._platform, self._admin_channel_ids, topic.guild_id)

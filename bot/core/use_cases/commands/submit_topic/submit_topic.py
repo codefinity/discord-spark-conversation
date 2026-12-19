@@ -1,5 +1,6 @@
-"""/addtopic and the API: a member submits a topic for a conversation channel. It waits for an admin."""
+"""/addtopic and the API: a member submits a topic for a conversation channel's subject. It waits for an admin."""
 
+from bot.core.domain.subject import Subjects
 from bot.core.domain.topic import NewTopic, clean_text
 from bot.core.ports.driven.chat_platform import ChatPlatform
 from bot.core.ports.driven.topic_repository import TopicRepository
@@ -8,29 +9,21 @@ from bot.core.use_cases.access import require_conversation_channel, require_view
 
 
 class SubmitTopic(SubmitTopicUseCase):
-    def __init__(
-        self,
-        *,
-        platform: ChatPlatform,
-        topics: TopicRepository,
-        conversation_channel_ids: frozenset[int],
-    ) -> None:
+    def __init__(self, *, platform: ChatPlatform, topics: TopicRepository, subjects: Subjects) -> None:
         self._platform = platform
         self._topics = topics
-        self._conversation_channel_ids = conversation_channel_ids
+        self._subjects = subjects
 
     async def execute(self, request: SubmitTopicRequest) -> int:
-        channel = await require_conversation_channel(
-            self._platform, self._conversation_channel_ids, request.channel_id
-        )
-        # Only a member who can see the channel may add to it.
+        channel, subject = await require_conversation_channel(self._platform, self._subjects, request.channel_id)
+        # Only a member who can see the channel may add to its subject.
         await require_viewer(
             self._platform, guild_id=channel.guild_id, channel_id=channel.channel_id, user_id=request.actor_id
         )
         return await self._topics.add(
             NewTopic(
                 guild_id=channel.guild_id,
-                channel_id=channel.channel_id,
+                subject=subject,
                 text=clean_text(request.text),
                 submitted_by=request.actor_id,
             )

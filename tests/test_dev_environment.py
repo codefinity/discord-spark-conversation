@@ -40,11 +40,11 @@ def test_vscode_takes_env_dev_for_everything_else_and_not_into_terminals():
 
 
 def test_the_dev_profile_reads_the_environment_the_debugger_sets_from_env_dev(tmp_path):
-    dev = {"DISCORD_TOKEN": "test-token", "CONVERSATION_CHANNEL_IDS": "3", "API_PORT": "8001"}
-    (tmp_path / ".env").write_text("DISCORD_TOKEN=real-token\nCONVERSATION_CHANNEL_IDS=1\n", encoding="utf-8")
+    dev = {"DISCORD_TOKEN": "test-token", "SUBJECTS": "Psychology: 3", "API_PORT": "8001"}
+    (tmp_path / ".env").write_text("DISCORD_TOKEN=real-token\nSUBJECTS=Psychology: 1\n", encoding="utf-8")
     (tmp_path / ".env.dev").write_text("".join(f"{k}={v}\n" for k, v in dev.items()), encoding="utf-8")
 
     settings = load_settings("dev", environ=dev, directory=tmp_path)
 
-    assert (settings.token, settings.conversation_channel_ids, settings.api_port) == ("test-token", {3}, 8001)
+    assert (settings.token, settings.subjects.channel_ids, settings.api_port) == ("test-token", {3}, 8001)
     assert settings.database_path == Path("bot-dev.db")

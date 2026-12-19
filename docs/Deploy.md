@@ -6,7 +6,7 @@ This guide runs the bot on an Ubuntu 20.04.6 LTS server as a systemd service, wi
 
 You need:
 
-- The bot set up in Discord, with its token and the voice channels' IDs. See [Configure](Configure.md), steps 1 to 4.
+- The bot set up in Discord, with its token, and the subjects and their voice channels' IDs. See [Configure](Configure.md), steps 1 to 4.
 - An Ubuntu 20.04.6 LTS server that you can reach over SSH with a user that can run `sudo`.
 - A domain name for the API, such as `spark.example.com`, whose DNS points at the server. API callers send their Discord tokens, so the API must use HTTPS, and HTTPS needs a domain.
 - Ports 80 and 443 open to the internet, for the API and its certificate. The bot itself only connects out to Discord.
@@ -71,7 +71,7 @@ chmod 600 .env
 nano .env
 ```
 
-Fill in `DISCORD_TOKEN`, `CONVERSATION_CHANNEL_IDS` and `ADMIN_CHANNEL_IDS`, as described in [Configure](Configure.md#5-fill-in-the-env-file). Also set `DATABASE_PATH=/opt/sparkbot/bot.db`, which keeps the database safe when you replace the code. Leave `API_HOST` and `API_PORT` out: the API then listens on `127.0.0.1:8000`, where only nginx can reach it.
+Fill in `DISCORD_TOKEN`, `SUBJECTS` and `ADMIN_CHANNEL_IDS`, as described in [Configure](Configure.md#5-fill-in-the-env-file). Also set `DATABASE_PATH=/opt/sparkbot/bot.db`, which keeps the database safe when you replace the code. Leave `API_HOST` and `API_PORT` out: the API then listens on `127.0.0.1:8000`, where only nginx can reach it.
 
 ## 6. Try the bot
 
@@ -79,9 +79,9 @@ Fill in `DISCORD_TOKEN`, `CONVERSATION_CHANNEL_IDS` and `ADMIN_CHANNEL_IDS`, as 
 .venv/bin/python main.py
 ```
 
-When the bot logs `Serving conversation channel '<name>' in '<server>'` for each conversation channel, and `Admins review topics in '<name>' in '<server>'` for each admin channel, type `/sparkconversation` in one of the voice channels' chat. With no topics yet, the bot says so and suggests `/addtopic`.
+When the bot logs `Serving conversation channel '<name>' in '<server>', subject '<subject>'` for each conversation channel, and `Admins review topics in '<name>' in '<server>'` for each admin channel, type `/sparkconversation` in one of the voice channels' chat. With no topics yet, the bot says so and suggests `/addtopic`.
 
-To add the starter topics, run the seed script now (see [Install](Install.md#5-add-the-starter-topics-optional)): `.venv/bin/python -m scripts.seed_topics --channel Icebreakers=<voice channel ID>`. Run it as the bot's user, so that the service can write to the database it creates.
+To add the starter topics, run the seed script now (see [Install](Install.md#5-add-the-starter-topics-optional)): `.venv/bin/python -m scripts.seed_topics`. It adds the file's topics to the subjects in `SUBJECTS` with the same names. Run it as the bot's user, so that the service can write to the database it creates.
 
 Press **Ctrl+C** to stop the bot, then type `exit` to leave the bot user's shell.
 
@@ -159,9 +159,10 @@ The status should say `active (running)`. Check the API from anywhere with `curl
 | The service restarts again and again | A setting is wrong. Find the reason with `journalctl -u sparkbot -n 50`, then see [Check the settings](Configure.md#7-check-the-settings). |
 | `status=200/CHDIR` | The code must be in `/opt/sparkbot/app`: the service's `ProtectHome=yes` hides `/home`. |
 | `status=203/EXEC` | `uv python install` and `uv sync` were run as another user. Delete `.venv` and repeat step 4 in the bot user's shell. |
-| The log says `is not a voice channel the bot can see` | An ID in `CONVERSATION_CHANNEL_IDS` is wrong, is a text or stage channel, or the bot isn't in that server. |
+| The log says `is not a voice channel the bot can see` | An ID in `SUBJECTS` is wrong, is a text or stage channel, or the bot isn't in that server. |
 | `/sparkconversation` or `/addtopic` doesn't appear | The bot was invited without the `applications.commands` scope. Open the invite link from Configure, step 2, again, then restart your Discord app. |
-| `/sparkconversation` says this isn't a conversation channel | It was used in a text channel, or in a voice channel that isn't in `CONVERSATION_CHANNEL_IDS`. Use it in a listed voice channel's chat. |
+| `/sparkconversation` says this isn't a conversation channel | It was used in a text channel, or in a voice channel that isn't in `SUBJECTS`. Use it in a listed voice channel's chat. |
+| `/sparkconversation` says a subject has no topics, though it had some | The subject was renamed in `SUBJECTS`: its topics keep the old name. Change the name back. |
 | No review card in the admin channel after `/addtopic` | The log says why when the bot starts: usually the bot wasn't added to the private channel, or `@everyone` can see it. The topic is saved anyway, and waits for review. |
 | The API answers `503` | The bot is still connecting to Discord. If it lasts, the log shows why. |
 | The API answers `401` to a fresh token | The token was issued for another application, or without the `identify` scope. |
